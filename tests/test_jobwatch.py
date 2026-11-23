@@ -1557,3 +1557,78 @@ def test_czech_places_are_known_to_users_living_elsewhere():
     assert scope_of(["Remote, Czech Republic"]) == ("europe-single", "country-remote")
     assert scope_of(["Remote - Prague"]) == ("europe-single", "country-remote")
     assert scope_of(["Remote, Czechia", "Remote, Germany", "Remote, France"]) == ("europe-multi", "europe-partial")
+
+
+# --------------------------------------------------------------------------- budgets and rotation for discovered boards
+
+def test_discovered_boards_rotate_with_hit_boards_first():
+    boards = {f"workable:b{i}": {"ats": "workable", "slug": f"b{i}"} for i in range(6)}
+    boards["workable:b1"]["checked"] = "2026-11-20"
+    boards["workable:b2"]["checked"] = "2026-11-01"
+    boards["workable:b3"].update(checked="2026-11-22", hit="2026-11-10")
+    boards["ashby:a0"] = {"ats": "ashby", "slug": "a0", "checked": "2026-11-22"}
+    boards["workable:gone"] = {"ats": "workable", "slug": "gone", "dead": "2026-11-01"}
+    todo, skipped = jw.plan_discovered(boards, {"workable": 4}, date(2026, 11, 23))
+    assert [s for _, a, s in todo if a == "workable"] == ["b3", "b0", "b4", "b5"]   # hit, then never checked
+    assert ("a0", "ashby", "a0") in todo and skipped == {"workable": 2}             # b2 and b1 wait; dead is not counted
+
+
+def test_a_throttled_system_stops_for_the_run_and_nothing_is_marked_failed():
+    seen = []
+    def fetch(url):
+        seen.append(url)
+        if "workable" in url and len([u for u in seen if "workable" in u]) > 2:
+            raise jw.Throttled("429")
+        return json.dumps({"jobs": []})
+    boards = [(f"w{i}", "workable", f"w{i}") for i in range(10)] + [("a", "ashby", "a")]
+    jobs, failures, cut = jw.collect(boards, fetch, workers=1)
+    assert failures == [] and cut == {"workable": 8} and len([u for u in seen if "workable" in u]) == 3
+    assert any("ashbyhq" in u for u in seen)                                        # other systems carry on
+
+
+def test_a_paced_system_is_spaced_and_does_not_hold_up_the_others(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(jw.time, "sleep", lambda s: sleeps.append(s))
+    fetch = lambda url: json.dumps({"jobs": []})
+    boards = [(f"w{i}", "workable", f"w{i}") for i in range(3)] + [("a", "ashby", "a")]
+    jobs, failures, cut = jw.collect(boards, fetch, workers=2, intervals={"workable": 1.0})
+    assert failures == [] and cut == {} and len(sleeps) >= 2 and all(0 < s <= 1.0 for s in sleeps)
+
+
+def test_throttled_on_the_first_request_reads_nothing_and_marks_nothing(tmp_path: Path):
+    dfile = tmp_path / "discovered.json"
+    dfile.write_text(json.dumps({"boards": {f"workable:w{i}": {"ats": "workable", "slug": f"w{i}"} for i in range(30)}}))
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(DISC_CONFIG.format(file=dfile.as_posix()).split("[[company]]")[0])
+    def fetch(url):
+        raise jw.Throttled("HTTP 429")
+    report, _ = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
+    assert "Workable: 0 of 30 discovered boards read this run" in report and "## Errors" not in report
+    assert "nothing was pruned" not in report
+    assert not any("dead" in b or "checked" in b for b in json.loads(dfile.read_text())["boards"].values())
+
+
+def test_run_reads_discovered_boards_within_the_budget(tmp_path: Path):
+    dfile = tmp_path / "discovered.json"
+    dfile.write_text(json.dumps({"boards": {f"workable:w{i}": {"ats": "workable", "slug": f"w{i}"} for i in range(3)}}))
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(DISC_CONFIG.format(file=dfile.as_posix()).split("[[company]]")[0]
+                   + "[discovery.budget]\nworkable = 2\n")
+    fetch = fake_fetch({("workable", f"w{i}"): WORKABLE for i in range(3)})
+    report, _ = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
+    boards = json.loads(dfile.read_text())["boards"]
+    assert sorted(b.get("checked", "-") for b in boards.values()) == ["-", "2026-11-23", "2026-11-23"]
+    assert "Workable: 2 of 3 discovered boards read this run" in report
+    hit = [b for b in boards.values() if b.get("checked")]
+    assert all(b.get("hit") == "2026-11-23" for b in hit)          # WORKABLE has a title-matched role
+
+
+def test_common_crawl_429_is_still_retried_with_backoff(monkeypatch):
+    calls = []
+    def fetch_text(url, timeout=None):
+        calls.append(url)
+        if len(calls) < 3:
+            raise jw.Throttled("HTTP 429")
+        return "ok"
+    monkeypatch.setattr(jw, "fetch_text", fetch_text)
+    assert jw.fetch_patient("https://index.commoncrawl.org/x", sleep=lambda s: None) == "ok" and len(calls) == 3

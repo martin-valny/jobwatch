@@ -19,6 +19,7 @@ import os
 import re
 import socket
 import sys
+import threading
 import time
 import tomllib
 import urllib.error
@@ -103,8 +104,12 @@ def country_name(code_or_name: str | None) -> str:
     return COUNTRY.get(s.lower(), s)
 
 
+class Throttled(Exception):
+    """HTTP 429: the job system wants fewer requests. collect() stops asking that system for the rest of the run."""
+
+
 def fetch_text(url: str, timeout: int = TIMEOUT) -> str | None:
-    """GET a URL; returns None on 404 (board doesn't exist), raises on other errors."""
+    """GET a URL; returns None on 404 (board doesn't exist), raises Throttled on 429 and the error otherwise."""
     req = urllib.request.Request(url, headers={
         "User-Agent": UA, "Accept": "application/json, application/xml, text/html;q=0.9, */*;q=0.8"})
     try:
@@ -113,6 +118,8 @@ def fetch_text(url: str, timeout: int = TIMEOUT) -> str | None:
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
+        if e.code == 429:
+            raise Throttled(f"HTTP 429 from {urllib.parse.urlsplit(url).hostname}") from e
         raise
 
 
@@ -1422,7 +1429,7 @@ def fetch_patient(url: str, tries: int = 4, sleep=time.sleep) -> str | None:
     for i in range(tries):
         try:
             return fetch_text(url, timeout=CC_TIMEOUT)
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except (urllib.error.URLError, Throttled, TimeoutError, ConnectionError):
             if i == tries - 1:
                 raise
             sleep(5 * 2 ** i)
@@ -1659,23 +1666,103 @@ def board_is_gone(ats: str, e: Exception) -> bool:
             and isinstance(e.reason, socket.gaierror))
 
 
-def collect(boards, fetch=fetch_text, workers: int = 16):
-    """Fetch boards in parallel. Returns jobs and [(board, exception)] failures."""
-    jobs, failures = [], []
+# Boards per run and seconds between requests for discovered boards of systems that throttle; measured in
+# docs/coverage-notes.md and overridable under [discovery.budget] and [discovery.interval]. Others are unlimited.
+DISCOVERY_BUDGET: dict[str, int] = {}
+DISCOVERY_INTERVAL: dict[str, float] = {}
+SYSTEM_NAMES = {"ashby": "Ashby", "greenhouse": "Greenhouse", "greenhouse_eu": "Greenhouse EU", "lever": "Lever",
+                "lever_eu": "Lever EU", "smartrecruiters": "SmartRecruiters", "workable": "Workable",
+                "recruitee": "Recruitee", "personio": "Personio", "personio_com": "Personio (.com)"}
 
-    def one(b):
+
+def system_name(ats: str) -> str:
+    return SYSTEM_NAMES.get(ats, ats.replace("_", " ").title())
+
+
+def plan_discovered(boards: dict[str, dict], budgets: dict[str, int],
+                    today: date) -> tuple[list[tuple[str, str, str]], dict[str, int]]:
+    """Which discovered boards to read this run, in order, and how many wait per system. Systems with a budget
+    get at most that many boards: first those that have had a matching role (most recent first), then those never
+    read, then the longest unread. So every board comes round in turn instead of the same ones each day."""
+    by_ats: dict[str, list[dict]] = {}
+    for b in boards.values():
+        if not b.get("dead"):
+            by_ats.setdefault(b["ats"], []).append(b)
+    todo, skipped = [], {}
+    for ats, bs in by_ats.items():
+        hits = sorted((b for b in bs if b.get("hit")), key=lambda b: b["hit"], reverse=True)
+        fresh = [b for b in bs if not b.get("hit") and not b.get("checked")]
+        rest = sorted((b for b in bs if not b.get("hit") and b.get("checked")), key=lambda b: b["checked"])
+        ordered = hits + fresh + rest
+        budget = budgets.get(ats)
+        if budget is not None and len(ordered) > budget:
+            skipped[ats] = len(ordered) - budget
+            ordered = ordered[:budget]
+        todo += [(b["slug"], ats, b["slug"]) for b in ordered]
+    return todo, skipped
+
+
+def collect(boards, fetch=fetch_text, workers: int = 16, intervals: dict[str, float] | None = None,
+            read: list | None = None):
+    """Fetch boards in parallel. Returns jobs, [(board, exception)] failures, and per system the number of boards
+    not read because the system throttled (HTTP 429) during the run, the board that got the 429 included. A
+    throttled system is not asked again in the same run. Systems in `intervals` are read one board at a time,
+    `interval` seconds apart, on their own thread, so they don't hold up the others; at most `workers` requests
+    run at once. Boards read successfully are appended to `read` when it is given."""
+    intervals = {a: float(v) for a, v in (intervals or {}).items() if float(v) > 0}
+    throttled: set[str] = set()
+    lock = threading.Lock()
+    results: dict[int, tuple[list[Job], Exception | None, bool]] = {}
+
+    def one(i, b):
         name, ats, slug = b
+        with lock:
+            if ats in throttled:
+                results[i] = ([], None, True)
+                return
         try:
-            return fetch_board(name, ats, slug, fetch), None
+            results[i] = (fetch_board(name, ats, slug, fetch), None, False)
+        except Throttled:
+            with lock:
+                throttled.add(ats)
+            results[i] = ([], None, True)
         except Exception as e:  # keep going if one board is down
-            return [], e
+            results[i] = ([], e, False)
 
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        for b, (js, err) in zip(boards, ex.map(one, boards)):
-            jobs += js
-            if err is not None:
-                failures.append((b, err))
-    return jobs, failures
+    def paced(items, interval):
+        last = None
+        for i, b in items:
+            if b[1] in throttled:
+                one(i, b)
+                continue
+            if last is not None:
+                time.sleep(max(0.0, min(interval, last + interval - time.monotonic())))
+            last = time.monotonic()
+            one(i, b)
+
+    indexed = list(enumerate(boards))
+    lanes = {a: [(i, b) for i, b in indexed if b[1] == a] for a in intervals}
+    free = [(i, b) for i, b in indexed if b[1] not in intervals]
+    lanes = {a: items for a, items in lanes.items() if items}
+    with ThreadPoolExecutor(max_workers=max(1, workers - len(lanes))) as ex:
+        pacers = [threading.Thread(target=paced, args=(items, intervals[a])) for a, items in lanes.items()]
+        for t in pacers:
+            t.start()
+        list(ex.map(lambda ib: one(*ib), free))
+        for t in pacers:
+            t.join()
+
+    jobs, failures, cut = [], [], {}
+    for i, b in indexed:
+        js, err, was_cut = results[i]
+        jobs += js
+        if was_cut:
+            cut[b[1]] = cut.get(b[1], 0) + 1
+        elif err is not None:
+            failures.append((b, err))
+        elif read is not None:
+            read.append(b)
+    return jobs, failures, cut
 
 
 def _verdict_groups(jobs: list[Job], level: str) -> list[str]:
@@ -1771,10 +1858,15 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     learned = [(b["company"], b["ats"], b["slug"]) for b in state["learned"].values()
                if (b["ats"], b["slug"].lower()) not in named]
     named |= {(ats, slug.lower()) for _, ats, slug in learned}
-    discovered = [(b["slug"], b["ats"], b["slug"]) for b in dstore["boards"].values()
-                  if not b.get("dead") and (b["ats"], b["slug"].lower()) not in named]
+    # Discovered boards: each system's budget per run, read on a rotation (see plan_discovered).
+    candidates = {k: b for k, b in dstore["boards"].items()
+                  if not b.get("dead") and (b["ats"], b["slug"].lower()) not in named}
+    budgets = {**DISCOVERY_BUDGET, **{a: int(n) for a, n in disc_cfg.get("budget", {}).items()}}
+    intervals = {**DISCOVERY_INTERVAL, **{a: float(n) for a, n in disc_cfg.get("interval", {}).items()}}
+    discovered, waiting = plan_discovered(candidates, budgets, today)
 
-    jobs, failures = collect(boards + learned + discovered, fetch, workers)
+    read_ok: list = []
+    jobs, failures, cut = collect(boards + learned + discovered, fetch, workers, intervals, read_ok)
 
     # Investor portfolio boards: keyword searches, run alongside the job boards.
     vc_boards = cfg.get("vc_board", []) if vc_cfg.get("enabled", True) else []
@@ -1791,6 +1883,14 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     disc_set = {(a, s) for _, a, s in discovered}
     learned_set = {(a, s) for _, a, s in learned}
     disc_failures = [(b, e) for b, e in failures if (b[1], b[2]) in disc_set]
+    disc_read: dict[str, int] = {}
+    for _, a, s_ in read_ok:
+        if (a, s_) in disc_set:
+            dstore["boards"][f"{a}:{s_.lower()}"]["checked"] = today.isoformat()
+            disc_read[a] = disc_read.get(a, 0) + 1
+    disc_total: dict[str, int] = {}
+    for b in candidates.values():
+        disc_total[b["ats"]] = disc_total.get(b["ats"], 0) + 1
     pinned = {c["name"] for c in companies if c.get("ats") and c.get("slug")}
     errors = []
     for (n, a, s_), e in failures:
@@ -1806,21 +1906,26 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
             msg += " — will re-detect next run"
         errors.append(msg)
     errors += vc_errors
-    outage = len(discovered) >= 20 and len(disc_failures) > len(discovered) / 2
+    attempted = sum(disc_read.values()) + len(disc_failures)     # throttled boards were never really asked
+    outage = attempted >= 20 and len(disc_failures) > attempted / 2
     gone = 0
     if not outage:
         for (_, ats, slug), e in disc_failures:
             if board_is_gone(ats, e):
                 dstore["boards"][f"{ats}:{slug.lower()}"]["dead"] = today.isoformat()
                 gone += 1
-    if discovered:
-        disc_path.write_text(json.dumps(dstore, indent=1, sort_keys=True))
     discovery_line = ""
     if discovered:
-        discovery_line = (f"Also checked {len(discovered)} discovered boards: {gone} no longer exist (pruned), "
+        discovery_line = (f"Also checked {attempted} discovered boards: {gone} no longer exist (pruned), "
                           f"{len(disc_failures) - gone} failed temporarily.")
         if outage:
             discovery_line += " Most failed, so this looks like a network problem; nothing was pruned."
+    for a in sorted(set(waiting) | set(cut)):
+        line = (f"{system_name(a)}: {disc_read.get(a, 0)} of {disc_total.get(a, 0)} discovered boards read this run "
+                f"(the rest are due on later runs)")
+        if a in cut:
+            line += f"; it answered HTTP 429 (too many requests), so {cut[a]} boards were not asked again this run"
+        discovery_line += ("\n\n" if discovery_line else "") + line + "."
 
     # The same job can arrive from a company's board and an investor board: keep one, preferring the former.
     by_url: dict[str, Job] = {}
@@ -1829,6 +1934,13 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         if c not in by_url or (by_url[c].ats.startswith("getro:") and not j.ats.startswith("getro:")):
             by_url[c] = j
     title_hits = [j for j in by_url.values() if title_matches(j.title, include, exclude)]
+
+    # Discovered boards that had a matching role are read first on later runs (see plan_discovered).
+    for j in jobs:
+        if (j.ats, j.company) in disc_set and title_matches(j.title, include, exclude):
+            dstore["boards"][f"{j.ats}:{j.company.lower()}"]["hit"] = today.isoformat()
+    if discovered:
+        disc_path.write_text(json.dumps(dstore, indent=1, sort_keys=True))
 
     # Learn companies: relevant roles found on investor boards or discovered boards.
     learned_now = []
