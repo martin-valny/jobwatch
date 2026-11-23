@@ -54,6 +54,14 @@ bio_hints = [
 #                     that flag also comes with hybrid and office roles)
 verdicts = ["europe-remote", "europe-partial", "remote-unclear"]
 
+# Model reading: a small Claude model reads each new, title-matched role once and says whether someone living
+# in Czechia could take it, quoting the sentence it relied on. Needs ANTHROPIC_API_KEY (and `pip install
+# anthropic`); without it the rules above decide alone. max_reads limits the calls per run; roles over the
+# limit keep their rule-based sorting.
+[model]
+enabled = true
+max_reads = 200
+
 # Student, internship and junior roles that fit a profile (biology BSc, bench-science experience, now an MSc
 # in economic data analysis), reported in their own section. Regexes are case-insensitive. A role needs a
 # student- or junior-type title (and none of `exclude`), a profile topic in the title or a bio connection

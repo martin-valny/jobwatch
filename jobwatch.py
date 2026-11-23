@@ -579,7 +579,7 @@ def classify(job: Job) -> Job:
     if eu_txt: r.append(f"description mentions '{eu_txt}'")
     if us_txt: r.append(f"description has US-only wording '{us_txt}'")
 
-    job.scope = "none"
+    job.scope, job.verify, job.reading = "none", "", None
     if remote_weak_only:
         r.append("only Ashby's remote flag says remote, and the location is an office")
         job.verdict = "flag-only"
@@ -708,6 +708,40 @@ def apply_reading(job: Job, reading: dict | None) -> Job:
     return job
 
 
+class Reader:
+    """Reads roles with the model during a run: new roles only, once each (answers are kept in the state file),
+    at most `cap` calls. Without a client, or when a call fails, the rule verdict stands."""
+
+    def __init__(self, state: dict, client, cap: int, today: date):
+        self.readings = state.setdefault("readings", {})
+        self.client, self.cap, self.today = client, cap, today
+        self.read = 0
+        self._unread: set[str] = set()
+
+    @property
+    def unread(self) -> int:
+        return len(self._unread)
+
+    def __call__(self, job: Job, new: bool) -> Job:
+        if job.verdict not in READ_VERDICTS:
+            return job
+        cached = self.readings.get(job.key)
+        if cached:
+            return apply_reading(job, {k: v for k, v in cached.items() if k != "date"})
+        if not new or not job.text.strip() or job.key in self._unread:
+            return job
+        if self.client is None or self.read >= self.cap:
+            self._unread.add(job.key)
+            return job
+        answer = ask_model(job, self.client)
+        if answer is None:
+            self._unread.add(job.key)
+            return job
+        self.read += 1
+        self.readings[job.key] = {**answer, "date": self.today.isoformat()}
+        return apply_reading(job, answer)
+
+
 def bio_connection(job: Job, patterns: list[re.Pattern]) -> list[str]:
     """Terms that tie a role to biology: any hit in the title or company name, or two different ones in the description."""
     def hits(s: str) -> list[str]:
@@ -782,7 +816,7 @@ def language_ok(job: Job, allowed: set[str]) -> bool:
     return True
 
 
-def student_roles(jobs, cfg: dict, bio_hints: list[re.Pattern]) -> list[Job]:
+def student_roles(jobs, cfg: dict, bio_hints: list[re.Pattern], judge=None) -> list[Job]:
     """Student, internship and junior roles that fit the profile in [students] and are open across Europe.
 
     A role needs a student- or junior-type title (and none of the excluded words), a topic from the profile in the
@@ -808,13 +842,15 @@ def student_roles(jobs, cfg: dict, bio_hints: list[re.Pattern]) -> list[Job]:
         if any(r.search(f"{j.title} {j.text}") for r in blocked):
             continue
         classify(j)
+        if judge:
+            judge(j)
         loc = " | ".join(j.locations)
         near = j.verdict == "europe-onsite" and local and local.search(loc)
         if not (j.verdict in verdicts or near):
             continue
         # Remote across Europe: the posting must name Europe/EU/EMEA (or Czechia, or anywhere), not just
         # some other single country such as "Remote, Germany".
-        if not near and j.scope != "europe-wide":
+        if not near and j.scope != "europe-wide" and not (j.reading and j.verdict == "europe-remote"):
             continue
         j.profile, j.bio = hits, bio
         out.append(j)
@@ -835,6 +871,7 @@ def load_state(path: Path) -> dict:
         s = {}
     s.setdefault("seen", {})
     s.setdefault("resolved", {})
+    s.setdefault("readings", {})
     return s
 
 
@@ -1324,6 +1361,8 @@ def _verdict_groups(jobs: list[Job], level: str) -> list[str]:
             out.append(f"- **[{j.title}]({j.url})**, {j.company} · {'; '.join(j.locations) or 'no location'}{posted}")
             if j.reasons:
                 out.append(f"  - why: {'; '.join(j.reasons)}")
+            if j.verify:
+                out.append(f"  - verify: {j.verify}")
             if j.bio:
                 out.append(f"  - bio connection: {', '.join(j.bio)}")
             if j.profile:
@@ -1370,7 +1409,7 @@ def render(jobs: list[Job], total: int, n_boards: int, notes, errors, show_all: 
 
 
 def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=fetch_text,
-        today: date | None = None) -> tuple[str, int]:
+        today: date | None = None, client=None) -> tuple[str, int]:
     today = today or date.today()
     cfg = tomllib.loads(config.read_text())
     f = cfg.get("filters", {})
@@ -1481,12 +1520,6 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
 
     # Student, internship and junior roles that fit the configured profile. Handled first, so a role shows up in
     # one section only.
-    students_all = student_roles(by_url.values(), stu, bio_hints) if stu.get("enabled") else []
-    student_ids = {id(j) for j in students_all}
-
-    matches = [classify(j) for j in title_hits if id(j) not in student_ids]
-    flag_only = sum(1 for j in matches if j.verdict == "flag-only") if "flag-only" not in wanted else 0
-    matches = [j for j in matches if j.verdict in wanted and (not languages or language_ok(j, languages))]
     def url_key(j):
         return f"url:{canon_url(j.url)}" if j.url.startswith("http") else None
 
@@ -1499,6 +1532,28 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
             if url_key(j):
                 state["seen"].setdefault(url_key(j), today.isoformat())
 
+    # Model reading: new roles whose rule verdict is worth a second opinion are read once (see Reader). Roles in
+    # a language that is filtered out are never sent.
+    model_cfg = cfg.get("model", {})
+    if client is None and model_cfg.get("enabled", True):
+        client = make_client()
+    reader = Reader(state, client, int(model_cfg.get("max_reads", 200)), today)
+
+    def judge(j: Job) -> Job:
+        classify(j)
+        if not languages or language_ok(j, languages):
+            reader(j, new=is_new(j))
+        return j
+
+    for j in title_hits:  # the strict list first, so the per-run limit favours it
+        judge(j)
+    students_all = student_roles(by_url.values(), stu, bio_hints,
+                                 judge=lambda j: reader(j, new=is_new(j))) if stu.get("enabled") else []
+    student_ids = {id(j) for j in students_all}
+
+    matches = [judge(j) for j in title_hits if id(j) not in student_ids]
+    flag_only = sum(1 for j in matches if j.verdict == "flag-only") if "flag-only" not in wanted else 0
+    matches = [j for j in matches if j.verdict in wanted and (not languages or language_ok(j, languages))]
     new = [j for j in matches if is_new(j)]
     mark_seen(matches)
 
@@ -1506,7 +1561,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     # section; they don't teach new companies. Newest first, at most broad_max new ones per run (the
     # rest stay unseen and show up in later runs).
     strict = {id(j) for j in title_hits} | student_ids
-    broad_matches = [classify(j) for j in by_url.values()
+    broad_matches = [judge(j) for j in by_url.values()
                      if broad_include and id(j) not in strict and title_matches(j.title, broad_include, exclude)]
     broad_matches = [j for j in broad_matches if j.verdict in wanted and (not languages or language_ok(j, languages))]
     for j in broad_matches:
@@ -1538,6 +1593,10 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     if vc_boards:
         discovery_line = (discovery_line + " " if discovery_line else "") + \
             f"Searched {len(vc_boards)} investor portfolio boards for: {', '.join(keywords)}."
+    if client is not None:
+        discovery_line = (discovery_line + " " if discovery_line else "") + f"Model read {_n(reader.read, 'role')}." + (
+            f" {reader.unread} were not read (a failed call or the per-run limit); they keep their rule-based "
+            f"sorting." if reader.unread else "")
     if flag_only:
         discovery_line = (discovery_line + " " if discovery_line else "") + (
             f"{flag_only} matching roles are hidden: only Ashby's remote flag backs them and they have an office "

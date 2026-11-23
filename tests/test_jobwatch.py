@@ -1063,3 +1063,89 @@ def test_apply_reading_table():
     assert after(["Remote"], None) == ("remote-unclear", False)
     j = jw.apply_reading(read_job(), YES)
     assert j.reading == YES and any("employer of record" in r for r in j.reasons)
+
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _no_api_key(monkeypatch):
+    """Tests are offline: a key in the environment must never reach a run that was not given a fake client."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+
+def test_reader_reads_new_roles_once_and_caches(tmp_path: Path):
+    state, client = {"readings": {}}, FakeClient(answer=YES)
+    reader = jw.Reader(state, client, cap=5, today=date(2026, 11, 23))
+    assert reader(read_job(), new=True).verdict == "europe-remote"
+    assert reader(read_job(), new=True).verdict == "europe-remote"              # from the cache
+    assert reader(read_job(), new=False).verdict == "europe-remote"             # cached answer applies to old roles
+    assert len(client.messages.calls) == 1 and reader.read == 1
+    assert state["readings"]["ashby:Acme:1"]["czechia"] == "yes"
+    assert state["readings"]["ashby:Acme:1"]["date"] == "2026-11-23"
+
+
+def test_reader_respects_the_cap_and_skips_what_it_should():
+    client = FakeClient(answer=YES)
+    reader = jw.Reader({"readings": {}}, client, cap=0, today=date(2026, 11, 23))
+    assert reader(read_job(), new=True).verdict == "remote-unclear" and reader.unread == 1
+    reader = jw.Reader({"readings": {}}, client, cap=5, today=date(2026, 11, 23))
+    reader(read_job(), new=False)                                               # old and never read: left alone
+    reader(read_job(["Remote - India"]), new=True)                              # verdict not in READ_VERDICTS
+    reader(read_job(text=""), new=True)                                         # no description
+    assert client.messages.calls == [] and reader.unread == 0
+
+
+def test_reader_without_a_client_or_with_a_failing_one_keeps_rule_verdicts():
+    reader = jw.Reader({"readings": {}}, None, cap=5, today=date(2026, 11, 23))
+    assert reader(read_job(), new=True).verdict == "remote-unclear" and reader.unread == 1
+    state = {"readings": {}}
+    reader = jw.Reader(state, FakeClient(error=RuntimeError("401")), cap=5, today=date(2026, 11, 23))
+    assert reader(read_job(), new=True).verdict == "remote-unclear"
+    assert reader.unread == 1 and state["readings"] == {}                       # a failure is not cached
+
+
+def test_old_state_file_without_readings_loads(tmp_path: Path):
+    p = tmp_path / "state.json"
+    p.write_text(json.dumps({"seen": {}, "resolved": {}}))
+    assert jw.load_state(p)["readings"] == {}
+
+
+def _reading_board(tmp_path: Path, model_line: str = ""):
+    ashby = {"jobs": [
+        {"id": "r1", "title": "Bioinformatics Scientist", "location": "Remote", "isListed": True,
+         "jobUrl": "https://jobs.ashbyhq.com/acme/r1", "descriptionPlain": POSTING},
+        {"id": "r2", "title": "Computational Biologist", "location": "Remote, Germany", "isListed": True,
+         "jobUrl": "https://jobs.ashbyhq.com/acme/r2", "descriptionPlain": POSTING},
+    ]}
+    cfg = tmp_path / "companies.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["computational biolog", "bioinformatic"]\n' + model_line +
+                   '[[company]]\nname = "Acme"\nats = "ashby"\nslug = "acme"\n')
+    return cfg, fake_fetch({("ashby", "acme"): ashby})
+
+
+def test_run_reads_new_matches_and_reports_the_evidence(tmp_path: Path):
+    cfg, fetch = _reading_board(tmp_path)
+    client = FakeClient(answer=YES)
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23), client=client)
+    top = report.split("## Remote, with a Europe signal")[1].split("\n## ")[0]
+    assert n == 2 and "Bioinformatics Scientist" in top and "Computational Biologist" in top
+    assert "model: yes" in report and report.count("verify:") == 1 and "Model read 2 roles" in report
+    assert json.loads((tmp_path / "s.json").read_text())["readings"]["ashby:Acme:r1"]["czechia"] == "yes"
+    report2, _ = jw.run(cfg, tmp_path / "s.json", None, True, fetch, today=date(2026, 11, 24), client=client)
+    assert len(client.messages.calls) == 2                                      # nothing is read twice
+    assert "Computational Biologist" in report2 and "model: yes" in report2     # cached readings still apply
+
+
+def test_run_without_a_client_reports_rules_only(tmp_path: Path):
+    cfg, fetch = _reading_board(tmp_path, "[model]\nenabled = false\n")
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
+    assert n == 1 and "region unclear" in report and "Bioinformatics Scientist" in report
+    assert "Computational Biologist" not in report and "Model read" not in report
+
+
+def test_run_with_a_failing_client_finishes_and_says_what_was_not_read(tmp_path: Path):
+    cfg, fetch = _reading_board(tmp_path)
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23),
+                       client=FakeClient(error=RuntimeError("401")))
+    assert n == 1 and "region unclear" in report and "2 were not read" in report

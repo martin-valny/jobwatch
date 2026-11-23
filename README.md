@@ -95,3 +95,23 @@ Hidden by default (add the name to `verdicts` to see them):
 A "Remote" entry is tied to the place named in the same entry: "Finland; Remote (US)" is remote in the US. A bare
 "Remote" next to a European office leaves the region unclear. Each role lists the matched phrases and the scope
 under "why", so you can see what drove the call. It's keyword matching, so expect the occasional misread.
+
+
+## Model reading
+
+Keyword rules can't read "we hire through an employer of record in most EU countries". So each new role that
+passes the title filter and is remote in Europe, in one or two European countries, or with no region stated is
+read once by a small Claude model (`claude-haiku-5-5`), which answers whether someone living in Czechia could
+take it and quotes the sentence it relied on.
+
+- The answer and its quote appear on the role's "why" line (`model: yes, ...`).
+- A quote that is not in the posting discards the answer; the rules decide.
+- "yes" moves a role into **Remote, with a Europe signal**; "no" moves an unclear or several-countries role to
+  the hidden `not-open` group. A role the rules put in the top group is never hidden: if the model disagrees or
+  can't tell, the role gets a `verify:` line instead.
+- Answers are saved in `.jobwatch/state.json`, so a role is read once. At most `max_reads` roles are read per run.
+- Postings without a description (SmartRecruiters) are not read.
+
+To turn it on, create an Anthropic API key and add it as the repository secret `ANTHROPIC_API_KEY` (Settings →
+Secrets and variables → Actions). Locally: `pip install anthropic` and set `ANTHROPIC_API_KEY`. Without a key, or
+with `enabled = false` under `[model]`, jobwatch sorts by rules alone and needs nothing installed.

@@ -28,8 +28,14 @@ jobs:
         run: python jobwatch.py import-yc --if-older-than 30
         continue-on-error: true
 
+      - name: Install the model client (optional)
+        run: pip install anthropic
+        continue-on-error: true   # without it the run sorts by rules alone
+
       - name: Run jobwatch
         id: run
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # unset secret = empty = rules alone
         run: python jobwatch.py run --out report.md
 
       - name: Open an issue with new roles
