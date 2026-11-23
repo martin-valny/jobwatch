@@ -2009,3 +2009,54 @@ def test_student_roles_are_not_penalised_for_their_level(tmp_path: Path):
     intern = jw.Job("c", "ashby", "1", "Single-cell Intern", ["Remote"], None, "u", "x"); intern.seniority = "intern"
     assert jw.fit(intern, profile, strict=False, levels=False) == (2, ["single-cell"])
     assert jw.fit(intern, profile, strict=False) == (0, ["single-cell", "level: intern"])
+
+
+# --------------------------------------------------------------------------- digest
+
+def djob(title="Computational Biologist", company="Proxima", verdict="europe-remote", **kw):
+    j = jw.Job(company, "ashby", title, title, ["Remote"], None, "https://example.com/" + title.replace(" ", "-"), "x")
+    j.verdict = verdict
+    for k, v in kw.items(): setattr(j, k, v)
+    return j
+
+
+def test_digest_lines_are_short_and_complete():
+    full = djob(where="anywhere", seniority="staff_principal", salary="EUR 90–110k", fit=8, verify="check it",
+                summary="Builds single-cell analysis pipelines for a drug discovery team.")
+    assert jw._digest_line(full) == [
+        "- **[Computational Biologist](https://example.com/Computational-Biologist)** · Proxima · anywhere · staff principal · EUR 90–110k · fit 8 ⚠ check",
+        "  Builds single-cell analysis pipelines for a drug discovery team."]
+    assert jw._digest_line(djob(company="Cradle")) == ["- **[Computational Biologist](https://example.com/Computational-Biologist)** · Cradle · Remote"]
+    assert "fit" not in " ".join(jw._digest_line(full, public=True))
+    assert jw._md("C++ [Senior] | R&D_lead *new*") == r"C++ \[Senior\] \| R&D\_lead \*new\*"
+
+
+def test_digest_groups_order_counts_and_no_why_lines():
+    jobs = [djob("A", verdict="us-remote"), djob("B"), djob("C", verdict="remote-unclear", reasons=["scope: none"])]
+    d = jw.render_digest(jobs, date(2026, 11, 24))
+    heads = [l for l in d.splitlines() if l.startswith("## ")]
+    assert heads == ["## Remote, with a Europe signal", "## Remote, region unclear (ask the recruiter)", "## Remote, US or Canada"]
+    assert d.splitlines()[0] == "# jobwatch, 2026-11-24" and "2 new roles" in d.splitlines()[1] and "3 in all" in d.splitlines()[1]
+    assert "why" not in d and "scope" not in d
+
+
+def test_digest_is_cut_between_roles_and_says_so():
+    jobs = [djob(f"Role {i}", summary="x" * 150) for i in range(400)]
+    d = jw.render_digest(jobs, date(2026, 11, 24), limit=5000)
+    assert len(d) <= 5000 and d.rstrip().splitlines()[-1].startswith("…and ") and "full report" in d
+    assert all(l.startswith(("#", "- **[", "  ", "…")) or not l or l[0].isdigit() for l in d.splitlines())
+
+
+def test_public_digest_keeps_only_its_groups_and_public_wording():
+    jobs = [djob("A", verdict="us-remote"), djob("B", verify="rules and model disagree; check the posting", fit=5)]
+    d = jw.render_digest(jobs, date(2026, 11, 24), title="Remote AI-bio roles open to Europe", groups=["europe-remote"],
+                         students=[djob("S")], broad=[djob("X")], public=True)
+    assert d.startswith("# Remote AI-bio roles open to Europe, 2026-11-24") and "US or Canada" not in d
+    assert "fit" not in d and "model" not in d and "Student" not in d and "Broader" not in d and "⚠ check" in d
+    assert "No new roles" in jw.render_digest([], date(2026, 11, 24), groups=["europe-remote"], public=True)
+
+
+def test_digest_escapes_markdown_and_keeps_short_cuts():
+    line = jw._digest_line(djob("ML [Senior] *new*", company="R_D | Co", locations=["Remote; " * 20]))[0]
+    assert r"**[ML \[Senior\] \*new\*](" in line and r"R\_D \| Co" in line
+    assert len(jw.cut_words("a" * 250)) == 200 and jw.cut_words("a" * 250).endswith("…")

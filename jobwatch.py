@@ -2063,8 +2063,9 @@ def cut_words(s: str, limit: int = 200) -> str:
     s = " ".join(s.split())
     if len(s) <= limit:
         return s
-    head = s[:limit + 1].rsplit(" ", 1)[0] if " " in s[:limit + 1] else s[:limit]
-    return head.rstrip(" ,;:.-–") + "…"
+    room = s[:limit]                                   # leaves one character for "…"
+    head = room.rsplit(" ", 1)[0] if " " in room else room[:limit - 1]
+    return head.rstrip(" ,;:.-–")[:limit - 1] + "…"
 
 
 def _verdict_groups(jobs: list[Job], level: str) -> list[str]:
@@ -2099,6 +2100,86 @@ def _verdict_groups(jobs: list[Job], level: str) -> list[str]:
                 out.append(f"  - profile match: {', '.join(j.profile)}")
         out.append("")
     return out
+
+
+# --------------------------------------------------------------------------- digest
+
+# Short names of the groups, for the digest's count line ("3 new roles in Europe-wide or unclear groups").
+GROUP_WORDS = {"europe-remote": "Europe-wide", "remote-unclear": "unclear", "europe-partial": "several-country",
+               "country-remote": "one- or two-country", "us-remote": "US or Canada", "elsewhere-remote": "elsewhere",
+               "office-required": "office-required", "europe-onsite": "European office", "flag-only": "flag-only",
+               "other": "other"}
+DIGEST_CUT = "…and {n} more roles; the full report is attached to the workflow run."
+_MD_SPECIAL = re.compile(r"([\\\[\]*_|])")
+
+
+def _md(text: str) -> str:
+    """Text safe inside a Markdown line and link: the characters that would start a link, emphasis or table
+    cell are escaped, and whitespace is collapsed."""
+    return _MD_SPECIAL.sub(r"\\\1", " ".join(str(text).split()))
+
+
+def _digest_line(job: Job, public: bool = False) -> list[str]:
+    """One line for a role (title, company, where, level, pay, fit), and a second with its summary if there is one.
+    Evidence ("why") stays in the full report. Public lines leave out the fit score."""
+    url = job.url.replace(" ", "%20").replace("(", "%28").replace(")", "%29")
+    where = job.where or cut_words("; ".join(job.locations), 60)
+    fit_ = getattr(job, "fit", None)
+    parts = [f"**[{_md(job.title)}]({url})**", _md(job.company), _md(where),
+             _md(getattr(job, "seniority", "").replace("_", " ")), _md(getattr(job, "salary", "")),
+             "" if public or fit_ is None else f"fit {fit_}"]
+    line = "- " + " · ".join(p for p in parts if p) + (" ⚠ check" if job.verify else "")
+    summary = getattr(job, "summary", "")
+    return [line] + ([f"  {_md(cut_words(summary, 200))}"] if summary else [])
+
+
+def _either(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " or " + words[-1]
+
+
+def render_digest(jobs: list[Job], today: date, *, title: str = "jobwatch", groups: list[str] | None = None,
+                  students: list[Job] | None = None, broad: list[Job] | None = None, public: bool = False,
+                  limit: int = 60000, notify: set[str] | None = None) -> str:
+    """A short digest of the roles, grouped like the report, at most `limit` characters (cut between roles, with a
+    last line saying how many were left out). `public` keeps only `groups` and leaves out the fit score and the
+    student and broader sections, so only what is on the public job boards remains."""
+    notify = set(NOTIFY_VERDICTS if notify is None else notify)
+    shown = [v for v in VERDICTS if groups is None or v in groups]
+    labels = VERDICTS_FOR(HOME)
+    sections = [(labels[v], [j for j in jobs if j.verdict == v]) for v in shown]
+    if not public:
+        sections += [("Student, internship and junior roles", list(students or [])),
+                     ("Broader matches", list(broad or []))]
+    sections = [(head, js) for head, js in sections if js]
+    total = sum(len(js) for _, js in sections)
+    if not total:
+        return f"No new roles in \"{title}\" on {today.isoformat()}.\n"
+    new = sum(1 for j in jobs if j.verdict in notify and j.verdict in shown)
+    in_groups = _either([GROUP_WORDS.get(v, v) for v in VERDICTS if v in notify and v in shown]) or "notify"
+    out = [f"# {title}, {today.isoformat()}",
+           f"{new} new role{'' if new == 1 else 's'} in {in_groups} groups; {total} in all.", ""]
+    size = sum(len(l) + 1 for l in out)
+    reserve = len(DIGEST_CUT.format(n=total)) + 2
+    written, full = 0, False
+    for head, js in sections:
+        block = [f"## {head}"]
+        for j in js:
+            lines = _digest_line(j, public)
+            extra = sum(len(l) + 1 for l in lines) + (len(block[0]) + 1 if len(block) == 1 else 0)
+            if size + extra + reserve > limit:
+                full = True
+                break
+            block += lines
+            size += extra
+            written += 1
+        if len(block) > 1:
+            out += block + [""]
+            size += 1
+        if full:
+            break
+    if written < total:
+        out.append(DIGEST_CUT.format(n=total - written))
+    return "\n".join(out).rstrip() + "\n"
 
 
 def render(jobs: list[Job], total: int, n_boards: int, notes, errors, show_all: bool, today: date,
