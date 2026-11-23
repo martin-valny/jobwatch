@@ -1632,3 +1632,82 @@ def test_common_crawl_429_is_still_retried_with_backoff(monkeypatch):
         return "ok"
     monkeypatch.setattr(jw, "fetch_text", fetch_text)
     assert jw.fetch_patient("https://index.commoncrawl.org/x", sleep=lambda s: None) == "ok" and len(calls) == 3
+
+
+# --------------------------------------------------------------------------- Workday
+
+WORKDAY_LIST = {"total": 2, "jobPostings": [
+    {"title": "Computational Biologist", "externalPath": "/job/Basel/Computational-Biologist_X_1",
+     "locationsText": "5 Locations", "postedOn": "Posted Today", "bulletFields": ["X_1"]},
+    {"title": "Office Assistant", "externalPath": "/job/Kaiseraugst/Office-Assistant_X_2",
+     "locationsText": "Kaiseraugst", "postedOn": "Posted 3 Days Ago", "bulletFields": ["X_2"]},
+]}
+WORKDAY_DETAIL = {"jobPostingInfo": {
+    "title": "Computational Biologist", "jobDescription": "<p>Analyse <b>single-cell</b> data with us.</p>",
+    "location": "Basel", "additionalLocations": ["Prague", "Remote - Europe"], "remoteType": "Remote",
+    "startDate": "2026-11-20", "jobReqId": "X_1",
+    "externalUrl": "https://roche.wd3.myworkdayjobs.com/roche-ext/job/Basel/Computational-Biologist_X_1"}}
+ROCHE = "roche.wd3.myworkdayjobs.com/roche/roche-ext"
+
+
+def test_workday_search_dedupes_across_keywords_and_builds_urls():
+    posts = []
+    def post(url, body):
+        posts.append((url, body["searchText"], body["offset"])); return json.dumps(WORKDAY_LIST)
+    jobs = jw.fetch_workday("Roche", ROCHE, ["bioinformatics", "single cell"], post=post)
+    assert len(jobs) == 2 and len(posts) == 2
+    assert posts[0][0] == "https://roche.wd3.myworkdayjobs.com/wday/cxs/roche/roche-ext/jobs"
+    assert jobs[0].url.startswith("https://roche.wd3.myworkdayjobs.com/roche-ext/job/") and jobs[0].text == ""
+    assert jobs[0].slug == ROCHE and jobs[0].ats == "workday"
+
+
+def test_workday_search_pages_until_the_total():
+    page = lambda off: {"total": 45 if off == 0 else 0, "jobPostings": [
+        {"title": f"Scientist {off + i}", "externalPath": f"/job/Basel/S_{off + i}", "locationsText": "Basel"}
+        for i in range(min(20, 45 - off))]}
+    offsets = []
+    def post(url, body):
+        offsets.append(body["offset"]); return json.dumps(page(body["offset"]))
+    assert len(jw.fetch_workday("Roche", ROCHE, ["scientist"], post=post)) == 45 and offsets == [0, 20, 40]
+
+
+def test_workday_detail_fills_text_locations_and_remote():
+    j = jw.Job("Roche", "workday", "X_1", "Computational Biologist", ["5 Locations"], None,
+               "https://roche.wd3.myworkdayjobs.com/roche-ext/job/Basel/X_1", slug=ROCHE)
+    gets = []
+    jw.fill_workday(j, get=lambda url: (gets.append(url), json.dumps(WORKDAY_DETAIL))[1])
+    assert gets == ["https://roche.wd3.myworkdayjobs.com/wday/cxs/roche/roche-ext/job/Basel/X_1"]
+    assert j.locations == ["Basel", "Prague", "Remote - Europe"] and j.remote_flag is True and j.posted == "2026-11-20"
+    assert "<" not in j.text and jw.classify(j).verdict == "europe-remote"
+
+
+def test_workday_hybrid_and_country():
+    detail = {"jobPostingInfo": {**WORKDAY_DETAIL["jobPostingInfo"], "additionalLocations": [],
+                                 "remoteType": "Hybrid", "location": "Mississauga",
+                                 "country": {"descriptor": "Canada"}}}
+    j = jw.Job("Roche", "workday", "X_1", "t", ["Mississauga"], None,
+               "https://roche.wd3.myworkdayjobs.com/roche-ext/job/Basel/X_1", slug=ROCHE)
+    jw.fill_workday(j, get=lambda url: json.dumps(detail))
+    assert j.locations == ["Hybrid - Mississauga, Canada"] and j.remote_flag is None
+
+
+def test_workday_site_is_found_on_a_company_website():
+    html = '<a href="https://gsk.wd5.myworkdayjobs.com/en-US/GSKCareers">Careers</a>'
+    assert ("workday", "gsk.wd5.myworkdayjobs.com/gsk/GSKCareers") in jw.scan_html(html)
+    assert ("workday", "roche.wd3.myworkdayjobs.com/roche/roche-ext") in jw.scan_html(
+        '<a href="https://roche.wd3.myworkdayjobs.com/roche-ext">Jobs</a>')
+
+
+def test_run_reads_workday_details_for_matching_new_roles_only(tmp_path: Path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["computational biolog"]\n[workday]\nkeywords = ["biology"]\n'
+                   f'[[company]]\nname = "Roche"\nats = "workday"\nslug = "{ROCHE}"\n')
+    gets = []
+    def fetch(url):
+        gets.append(url); return json.dumps(WORKDAY_DETAIL) if "/wday/cxs/" in url else None
+    post = lambda url, body: json.dumps(WORKDAY_LIST)
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23), post=post)
+    assert n == 1 and "Computational Biologist" in report and "Office Assistant" not in report
+    assert gets == ["https://roche.wd3.myworkdayjobs.com/wday/cxs/roche/roche-ext/job/Basel/Computational-Biologist_X_1"]
+    jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 24), post=post)
+    assert len(gets) == 1                                                       # seen: no second detail request

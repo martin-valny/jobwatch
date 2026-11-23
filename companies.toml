@@ -120,10 +120,16 @@ enabled = true
 file = ".jobwatch/discovered.json"
 
 
+# Workday career sites (companies_pharma.toml) have no list of all roles, only a search: each is searched for these
+# keywords (default: the [vc_boards] keywords), and the detail page is read for new roles whose title matches, at
+# most max_details per run.
+[workday]
+max_details = 60
+
 # Extra company lists, loaded alongside the companies below (entries here win on
 # duplicates). companies_yc.toml is regenerated monthly by `import-yc`.
 [sources]
-company_files = ["companies_yc.toml"]
+company_files = ["companies_yc.toml", "companies_pharma.toml"]
 
 # Investor portfolio job boards (Getro). Each is searched with these keywords
 # every run; matching roles are reported, and their companies are learned and

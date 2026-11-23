@@ -305,7 +305,78 @@ PARSERS = {
 }
 
 
-def fetch_board(company: str, ats: str, slug: str, fetch=fetch_text) -> list[Job]:
+# --------------------------------------------------------------------------- Workday
+
+# Workday career sites have no list of all roles, only a search: one search per keyword, then the detail page of
+# each role that passes the title filter (see fill_workday). The slug is "{host}/{tenant}/{site}".
+WORKDAY_PAGE = 20
+
+
+def _workday_parts(slug: str) -> tuple[str, str, str]:
+    host, tenant, site = slug.split("/")
+    return host, tenant, site
+
+
+def fetch_workday(company: str, slug: str, keywords: list[str], post=None, max_pages: int = 5) -> list[Job]:
+    """Roles on a Workday site that its own search finds for any of `keywords`, without descriptions."""
+    post = post or post_json
+    host, tenant, site = _workday_parts(slug)
+    url = f"https://{host}/wday/cxs/{tenant}/{site}/jobs"
+    jobs: dict[str, Job] = {}
+    for word in keywords:
+        total = None
+        for page in range(max_pages):
+            body = {"appliedFacets": {}, "limit": WORKDAY_PAGE, "offset": page * WORKDAY_PAGE, "searchText": word}
+            try:
+                data = decode("workday", post(url, body))
+            except urllib.error.HTTPError as e:
+                if e.code in (400, 404, 422):       # no such site
+                    raise LookupError(f"workday site '{slug}' not found") from e
+                raise
+            if not isinstance(data, dict):
+                raise LookupError(f"workday site '{slug}' not found")
+            postings = data.get("jobPostings") or []
+            total = total or data.get("total") or 0        # Workday gives the total on the first page only
+            for p in postings:
+                path = p.get("externalPath") or ""
+                if not path or path in jobs:
+                    continue
+                jobs[path] = Job(company, "workday", path.rstrip("/").rsplit("/", 1)[-1], p.get("title", ""),
+                                 [p["locationsText"]] if p.get("locationsText") else [], None,
+                                 f"https://{host}/{site}{path}", slug=slug)
+            if len(postings) < WORKDAY_PAGE or (page + 1) * WORKDAY_PAGE >= total:
+                break
+    return list(jobs.values())
+
+
+def fill_workday(job: Job, get=fetch_text) -> Job:
+    """Complete a Workday role from its detail page: description, every location (the list says only "5
+    Locations"), whether it is remote or hybrid, and the start date. Raises when the page can't be read."""
+    host, tenant, site = _workday_parts(job.slug)
+    path = job.url.split(f"https://{host}/{site}", 1)[1]
+    data = decode("workday", get(f"https://{host}/wday/cxs/{tenant}/{site}{path}"))
+    info = data.get("jobPostingInfo") if isinstance(data, dict) else None
+    if not isinstance(info, dict):
+        raise LookupError(f"no detail for workday role {job.url}")
+    job.text = strip_html(info.get("jobDescription"))
+    places = [str(x) for x in [info.get("location"), *(info.get("additionalLocations") or [])] if x]
+    country = (info.get("country") or {}).get("descriptor") if isinstance(info.get("country"), dict) else None
+    if places and country and country.lower() not in places[0].lower():
+        places[0] = f"{places[0]}, {country}"     # "Mississauga" alone names no country the rules know
+    kind = str(info.get("remoteType") or "")
+    if "Hybrid" in kind and places:
+        places[0] = f"Hybrid - {places[0]}"
+    elif "Remote" in kind:
+        job.remote_flag = True
+    job.locations = places or job.locations
+    job.posted = str(info.get("startDate") or job.posted)
+    return job
+
+
+def fetch_board(company: str, ats: str, slug: str, fetch=fetch_text, post=None,
+                keywords: list[str] | None = None) -> list[Job]:
+    if ats == "workday":
+        return fetch_workday(company, slug, keywords or [], post)
     data = load_board(ats, slug, fetch)
     if data is None:
         raise LookupError(f"{ats} board '{slug}' not found")
@@ -724,8 +795,13 @@ _YES_NO = {"yes", "no", "n/a", "maybe", "other"}
 def post_json(url: str, body: dict, timeout: int = TIMEOUT) -> str | None:
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={
         "User-Agent": UA, "Content-Type": "application/json", "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read(2_000_000).decode("utf-8", errors="replace")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read(2_000_000).decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            raise Throttled(f"HTTP 429 from {urllib.parse.urlsplit(url).hostname}") from e
+        raise
 
 
 def parse_ashby_form(data) -> list[tuple[str, list[str]]]:
@@ -1236,6 +1312,8 @@ HTML_BOARD_PATTERNS = [
     ("recruitee", r"//([a-z0-9-]+)\.recruitee\.com"),
     ("personio_com", r"//([a-z0-9-]+)\.jobs\.personio\.com"),
     ("personio", r"//([a-z0-9-]+)\.jobs\.personio\.de"),
+    # host label, data centre and site; an optional locale ("en-US") comes before the site
+    ("workday", r"//([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[a-z]{2}/)?([A-Za-z0-9_-]+)"),
 ]
 CAREERS_WORDS = re.compile(r"career|jobs?\b|join|work-with-us|work-at|vacanc|open-?positions|opportunit|hiring|stellen",
                            re.I)
@@ -1247,6 +1325,12 @@ def scan_html(html: str) -> list[tuple[str, str]]:
     counts: dict[tuple[str, str], int] = {}
     for ats, rx in HTML_BOARD_PATTERNS:
         for m in re.finditer(rx, html, re.I):
+            if ats == "workday":
+                tenant, dc, site = m.groups()
+                if site.lower() not in ("wday", "job", "jobs"):
+                    key = (ats, f"{tenant.lower()}.{dc.lower()}.myworkdayjobs.com/{tenant.lower()}/{site}")
+                    counts[key] = counts.get(key, 0) + 1
+                continue
             slug = m.group(1).rstrip(".")
             if slug.lower() in NOT_SLUGS or slug.lower() in ("eu", "boards") or not SLUG_OK.match(slug):
                 continue
@@ -1703,7 +1787,7 @@ def plan_discovered(boards: dict[str, dict], budgets: dict[str, int],
 
 
 def collect(boards, fetch=fetch_text, workers: int = 16, intervals: dict[str, float] | None = None,
-            read: list | None = None):
+            read: list | None = None, post=None, keywords: list[str] | None = None):
     """Fetch boards in parallel. Returns jobs, [(board, exception)] failures, and per system the number of boards
     not read because the system throttled (HTTP 429) during the run, the board that got the 429 included. A
     throttled system is not asked again in the same run. Systems in `intervals` are read one board at a time,
@@ -1721,7 +1805,7 @@ def collect(boards, fetch=fetch_text, workers: int = 16, intervals: dict[str, fl
                 results[i] = ([], None, True)
                 return
         try:
-            results[i] = (fetch_board(name, ats, slug, fetch), None, False)
+            results[i] = (fetch_board(name, ats, slug, fetch, post, keywords), None, False)
         except Throttled:
             with lock:
                 throttled.add(ats)
@@ -1865,8 +1949,13 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     intervals = {**DISCOVERY_INTERVAL, **{a: float(n) for a, n in disc_cfg.get("interval", {}).items()}}
     discovered, waiting = plan_discovered(candidates, budgets, today)
 
+    # Workday sites are searched by keyword (default: the investor-board keywords).
+    wd_cfg = cfg.get("workday", {})
+    wd_keywords = wd_cfg.get("keywords") or vc_cfg.get("keywords", ["computational biology", "bioinformatics"])
+
     read_ok: list = []
-    jobs, failures, cut = collect(boards + learned + discovered, fetch, workers, intervals, read_ok)
+    jobs, failures, cut = collect(boards + learned + discovered, fetch, workers, intervals, read_ok,
+                                  post=post, keywords=wd_keywords)
 
     # Investor portfolio boards: keyword searches, run alongside the job boards.
     vc_boards = cfg.get("vc_board", []) if vc_cfg.get("enabled", True) else []
@@ -1978,6 +2067,23 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
             state["seen"].setdefault(j.key, today.isoformat())
             if url_key(j):
                 state["seen"].setdefault(url_key(j), today.isoformat())
+
+    # Workday searches return no descriptions: read the detail page of new roles that match a title list, at
+    # most max_details per run. A role whose detail can't be read is sorted from its list entry.
+    stu_titles = [re.compile(p, re.I) for p in stu.get("titles", [])] if stu.get("enabled") else []
+    detail_budget = int(wd_cfg.get("max_details", 60))
+    for j in by_url.values():
+        if detail_budget <= 0:
+            break
+        if j.ats != "workday" or j.text or not is_new(j):
+            continue
+        if not (title_matches(j.title, include + broad_include, exclude) or any(r.search(j.title) for r in stu_titles)):
+            continue
+        detail_budget -= 1
+        try:
+            fill_workday(j, fetch)
+        except Exception:
+            pass
 
     # Model reading: new roles whose rule verdict is worth a second opinion are read once (see Reader). Roles in
     # a language that is filtered out are never sent.
