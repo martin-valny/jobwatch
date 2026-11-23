@@ -1832,8 +1832,8 @@ def board_is_gone(ats: str, e: Exception) -> bool:
 
 # Boards per run and seconds between requests for discovered boards of systems that throttle; measured in
 # docs/coverage-notes.md and overridable under [discovery.budget] and [discovery.interval]. Others are unlimited.
-DISCOVERY_BUDGET: dict[str, int] = {}
-DISCOVERY_INTERVAL: dict[str, float] = {}
+DISCOVERY_BUDGET: dict[str, int] = {"workable": 2400, "recruitee": 1100}
+DISCOVERY_INTERVAL: dict[str, float] = {"workable": 1.25, "recruitee": 1.25}
 SYSTEM_NAMES = {"ashby": "Ashby", "greenhouse": "Greenhouse", "greenhouse_eu": "Greenhouse EU", "lever": "Lever",
                 "lever_eu": "Lever EU", "smartrecruiters": "SmartRecruiters", "workable": "Workable",
                 "recruitee": "Recruitee", "personio": "Personio", "personio_com": "Personio (.com)"}

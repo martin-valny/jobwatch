@@ -1,0 +1,51 @@
+# Coverage notes
+
+## Throttling, measured 2026-11-23
+
+A throwaway script read the discovered boards of each system from `.jobwatch/discovered.json` (a copy), with
+jobwatch's usual User-Agent:
+
+1. a burst at 16 parallel requests until the first HTTP 429;
+2. one request 1, 5, 15, 30 and 60 minutes after that 429, stopping at the first that succeeded;
+3. once recovered, one request, then a one-second pause, for 10 minutes.
+
+| System | Boards | Requests before the first 429 | Recovered after | One request a second for 10 minutes |
+|---|---|---|---|---|
+| Workable | 4,170 | 836 (in 16 s) | between 5 and 15 minutes | held: 474 requests, no 429 |
+| Recruitee | 953 | 64 (in 3 s) | under 1 minute | held: 496 requests, no 429 |
+
+The burst size varies from day to day: an earlier count on the same day was about 400 for Workable and 95 for
+Recruitee. What held both times is the steady rate: neither system objected to one request about every 1.25
+seconds (the pause came after each request, so 474 and 496 requests in 600 seconds).
+
+So both systems are read on their own paced thread, and a run reads as many boards as fit in about 50 minutes:
+
+| System | `interval` (seconds between requests) | `per_run` (discovered boards per run) | Full rotation |
+|---|---|---|---|
+| Workable | 1.25 | 2,400 | about 2 days |
+| Recruitee | 1.25 | 1,100 | every run |
+
+These are the defaults in `jobwatch.py` (`DISCOVERY_INTERVAL`, `DISCOVERY_BUDGET`) and can be changed under
+`[discovery.budget]` and `[discovery.interval]` in `companies.toml`. Ashby, Greenhouse and Personio answered 200 of
+200 at 16 parallel and stay unlimited. If a 429 comes anyway, the run stops asking that system and its remaining
+boards wait for the next run.
+
+## Workday sites checked for companies_pharma.toml, 2026-11-23
+
+Each was checked with one real search (`searchText: "bioinformatics"`). Answered, and added: Roche, AstraZeneca,
+GSK, Novartis, Sanofi, Pfizer, Johnson & Johnson, Bristol Myers Squibb, Amgen, Gilead, Regeneron, Illumina, Thermo
+Fisher, Genmab (Genmab answered with no matches for that word).
+
+Did not answer at the addresses tried (HTTP 422, or 401 for one AbbVie address); the right site name may differ:
+
+| Company | Tried |
+|---|---|
+| Bayer | `bayer.wd3…/bayer/Global_External` |
+| Merck KGaA | `merckgroup.wd3…/merckgroup/MerckGroup`, `emdgroup.wd3…/emdgroup/EMDGroup` |
+| Boehringer Ingelheim | `boehringer.wd3…/boehringer/BI_Careers`, `…/External` |
+| Eli Lilly | `lilly.wd5…/lilly/LLY` |
+| AbbVie | `abbvie.wd1…/abbvie/abbvie`, `abbvie.wd5…/abbvie/AbbVie` (401) |
+| BioNTech | `biontech.wd3…/biontech/BioNTech`, `…/Careers` |
+| UCB | `ucb.wd3…/ucb/UCB_Careers`, `…/ucb` |
+
+Adding `website = "…"` for one of these lets the run find its careers site if the website links to it.

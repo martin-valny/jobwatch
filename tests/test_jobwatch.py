@@ -1613,7 +1613,7 @@ def test_run_reads_discovered_boards_within_the_budget(tmp_path: Path):
     dfile.write_text(json.dumps({"boards": {f"workable:w{i}": {"ats": "workable", "slug": f"w{i}"} for i in range(3)}}))
     cfg = tmp_path / "c.toml"
     cfg.write_text(DISC_CONFIG.format(file=dfile.as_posix()).split("[[company]]")[0]
-                   + "[discovery.budget]\nworkable = 2\n")
+                   + "[discovery.budget]\nworkable = 2\n[discovery.interval]\nworkable = 0\n")
     fetch = fake_fetch({("workable", f"w{i}"): WORKABLE for i in range(3)})
     report, _ = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
     boards = json.loads(dfile.read_text())["boards"]

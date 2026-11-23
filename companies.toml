@@ -119,6 +119,17 @@ max_workers = 16   # parallel requests when checking boards
 enabled = true
 file = ".jobwatch/discovered.json"
 
+# Workable and Recruitee stop answering after a few hundred quick requests, so their discovered boards are read
+# one at a time, `interval` seconds apart, at most `budget` boards per run, on a rotation (see
+# docs/coverage-notes.md for the measurement). Systems not listed are read without a limit.
+[discovery.budget]
+workable = 2400
+recruitee = 1100
+
+[discovery.interval]
+workable = 1.25
+recruitee = 1.25
+
 
 # Workday career sites (companies_pharma.toml) have no list of all roles, only a search: each is searched for these
 # keywords (default: the [vc_boards] keywords), and the detail page is read for new roles whose title matches, at
