@@ -1487,7 +1487,7 @@ def test_home_defaults_to_czechia_and_can_be_changed():
     assert scope_of(["Remote - Prague"]) == ("europe-wide", "europe-remote")
     jw.set_home({"home": {"country": "Portugal", "places": ["portugal", "lisbon", "porto"]}})
     assert scope_of(["Remote - Lisbon"]) == ("europe-wide", "europe-remote")
-    assert scope_of(["Remote - Prague"]) == ("none", "remote-unclear")           # Prague is no longer special
+    assert scope_of(["Remote - Prague"]) == ("europe-single", "country-remote")  # Prague is one more foreign city
     assert scope_of(["Remote, Portugal", "Remote, Spain"]) == ("europe-wide", "europe-remote")
     assert "Portugal" in jw.VERDICTS_FOR(jw.HOME)["europe-partial"]
     assert "Portugal" in jw.read_prompt() and "Lisbon" in jw.read_prompt() and "Czech" not in jw.read_prompt()
@@ -1543,3 +1543,17 @@ def test_unused_readings_and_forms_are_dropped_after_60_days():
     reader = jw.Reader({"readings": {"ashby:Acme:1": {**YES, "date": "2026-01-01"}}}, None, cap=5, today=date(2026, 11, 23))
     reader(read_job(), new=False)
     assert reader.readings["ashby:Acme:1"]["last"] == "2026-11-23"
+
+
+def test_the_czech_language_is_not_a_home_place():
+    job = read_job(text="This role is remote. Fluent Czech required.")
+    r = reading("home_named", [], quote="Fluent Czech required.")
+    assert jw.apply_reading(job, r).verdict == "remote-unclear"
+    assert '"Czech Republic"' in jw.read_prompt() and '"Czech",' not in jw.read_prompt()
+
+
+def test_czech_places_are_known_to_users_living_elsewhere():
+    jw.set_home({"home": {"country": "Portugal", "places": ["portugal", "lisbon"]}})
+    assert scope_of(["Remote, Czech Republic"]) == ("europe-single", "country-remote")
+    assert scope_of(["Remote - Prague"]) == ("europe-single", "country-remote")
+    assert scope_of(["Remote, Czechia", "Remote, Germany", "Remote, France"]) == ("europe-multi", "europe-partial")

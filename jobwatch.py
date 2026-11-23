@@ -438,9 +438,10 @@ WIDE = re.compile(r"europe|european|\bemea\b|\beu\b|worldwide|anywhere|global")
 class Home:
     """Where the user lives. A role that names one of these places as somewhere it can be done remotely goes to the
     top group, like a Europe-wide one. `places` are lower-case words matched as whole words ("niger" does not match
-    "Nigeria"), so list the forms you need ("czech" and "czechia")."""
+    "Nigeria"), so list the forms you need ("czechia" and "czech republic"). The bare adjective ("czech") is left
+    out on purpose: it is also a language ("fluent Czech required")."""
     country: str = "Czechia"
-    places: tuple[str, ...] = ("czech", "czechia", "prague", "praha", "brno", "ostrava")
+    places: tuple[str, ...] = ("czechia", "czech republic", "prague", "praha", "brno", "ostrava")
 
     @property
     def pattern(self) -> re.Pattern:
@@ -469,7 +470,7 @@ EUROPE_COUNTRIES = {
     r"croatia": "croatia", r"hungary": "hungary", r"romania": "romania", r"bulgaria": "bulgaria",
     r"serbia": "serbia", r"ukraine": "ukraine", r"greece": "greece", r"cyprus": "cyprus", r"\bmalta\b": "malta",
     r"iceland": "iceland", r"estonia": "estonia", r"latvia": "latvia", r"lithuania": "lithuania",
-    r"luxembourg": "luxembourg",
+    r"luxembourg": "luxembourg", r"czechia|czech republic": "czechia",
 }
 # Cities count only when the entry names no US place: "Athens, GA" and "Cambridge, MA" are in the US.
 EUROPE_CITIES = {
@@ -482,7 +483,7 @@ EUROPE_CITIES = {
     r"bratislava": "slovakia", r"ljubljana": "slovenia", r"zagreb": "croatia", r"budapest": "hungary",
     r"bucharest|cluj": "romania", r"sofia": "bulgaria", r"belgrade": "serbia", r"kyiv|kiev|lviv": "ukraine",
     r"athens": "greece", r"nicosia|limassol": "cyprus", r"reykjav[ií]k": "iceland", r"tallinn": "estonia",
-    r"riga": "latvia", r"vilnius": "lithuania",
+    r"riga": "latvia", r"vilnius": "lithuania", r"prague|praha|brno|ostrava": "czechia",
 }
 _COUNTRY_RX = [(re.compile(p), c) for p, c in EUROPE_COUNTRIES.items()]
 _CITY_RX = [(re.compile(r"\b(" + p + r")\b"), c) for p, c in EUROPE_CITIES.items()]

@@ -4,7 +4,7 @@
 # `places` are lower-case words that mean "here": the country and its main cities, matched as whole words.
 [home]
 country = "Czechia"
-places = ["czech", "czechia", "prague", "praha", "brno", "ostrava"]
+places = ["czechia", "czech republic", "prague", "praha", "brno", "ostrava"]
 
 [filters]
 include_titles = [
