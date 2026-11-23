@@ -54,6 +54,7 @@ class Job:
     reasons: list[str] = field(default_factory=list)
     bio: list[str] = field(default_factory=list)  # soft bio connection found (broader matches only)
     profile: list[str] = field(default_factory=list)  # profile topics found in the title (student roles only)
+    scope: str = ""  # where the remote work may be done (see classify)
     remote_weak: bool = False  # only a flag that is known to over-report (Ashby's isRemote) says remote
 
     @property
@@ -399,16 +400,7 @@ def _probe(name: str, attempts: list, fetch) -> dict | None:
 
 REMOTE_LOC = re.compile(r"remote|anywhere|distributed|work from home|\bwfh\b")
 REMOTE_TXT = re.compile(r"fully remote|100% remote|remote[- ]first|work remotely|remote (position|role|opportunity)")
-EUROPE_LOC = re.compile(
-    r"europe|european|emea|\beu\b|\buk\b|united kingdom|england|scotland|ireland|dublin|london|oxford|"
-    r"germany|berlin|munich|hamburg|france|paris|lyon|switzerland|z[uü]rich|basel|geneva|lausanne|"
-    r"netherlands|amsterdam|belgium|brussels|denmark|copenhagen|sweden|stockholm|norway|oslo|finland|"
-    r"helsinki|spain|madrid|barcelona|portugal|lisbon|italy|milan|austria|vienna|poland|warsaw|krak[oó]w|"
-    r"czech|prague|praha|brno|slovakia|bratislava|slovenia|croatia|hungary|budapest|romania|bucharest|bulgaria|"
-    r"serbia|ukraine|greece|athens|cyprus|malta|iceland|estonia|tallinn|latvia|riga|lithuania|vilnius|luxembourg"
-)
 HYBRID = re.compile(r"hybrid|on-?site|in[- ]office|office[- ]based")
-US_LOC = re.compile(r"\bus\b|\busa\b|u\.s\.|united states|north america|canada|americas")
 EUROPE_TXT = re.compile(
     r"(remote(ly)?|work) (from|in|within|across) (anywhere in )?(europe|the eu|emea)|"
     r"(europe|eu)[- ]based|based in europe|european time ?zones?|\bcet\b|\bcest\b|\bemea\b"
@@ -420,12 +412,83 @@ US_ONLY_TXT = re.compile(
     r"within the (continental )?united states"
 )
 
+# Where a location entry points. Cities count as their country, so "Berlin, Germany" is one country.
+WIDE = re.compile(r"europe|european|\bemea\b|\beu\b|worldwide|anywhere|global")
+CZECH = re.compile(r"czech|prague|praha|brno|ostrava")
+EUROPE_PLACES = {
+    r"united kingdom|\buk\b|england|scotland|wales|london|oxford|cambridge|manchester|edinburgh": "united kingdom",
+    r"ireland|dublin": "ireland",
+    r"germany|deutschland|berlin|munich|m[uü]nchen|hamburg|frankfurt|cologne|heidelberg": "germany",
+    r"france|paris|lyon": "france",
+    r"switzerland|z[uü]rich|basel|geneva|lausanne": "switzerland",
+    r"netherlands|amsterdam|rotterdam|utrecht|leiden": "netherlands",
+    r"belgium|brussels|leuven|ghent": "belgium",
+    r"denmark|copenhagen": "denmark",
+    r"sweden|stockholm|gothenburg": "sweden",
+    r"norway|oslo": "norway",
+    r"finland|helsinki": "finland",
+    r"spain|madrid|barcelona|valencia": "spain",
+    r"portugal|lisbon|porto\b": "portugal",
+    r"italy|milan|rome\b": "italy",
+    r"austria|vienna": "austria",
+    r"poland|warsaw|krak[oó]w|wroc[lł]aw|gda[nń]sk": "poland",
+    r"slovakia|bratislava": "slovakia",
+    r"slovenia|ljubljana": "slovenia",
+    r"croatia|zagreb": "croatia",
+    r"hungary|budapest": "hungary",
+    r"romania|bucharest|cluj": "romania",
+    r"bulgaria|sofia": "bulgaria",
+    r"serbia|belgrade": "serbia",
+    r"ukraine|kyiv|kiev|lviv": "ukraine",
+    r"greece|athens": "greece",
+    r"cyprus|nicosia|limassol": "cyprus",
+    r"\bmalta\b": "malta",
+    r"iceland|reykjav": "iceland",
+    r"estonia|tallinn": "estonia",
+    r"latvia|\briga\b": "latvia",
+    r"lithuania|vilnius": "lithuania",
+    r"luxembourg": "luxembourg",
+}
+_EUROPE_RX = [(re.compile(p), c) for p, c in EUROPE_PLACES.items()]
+_US_STATES = (
+    "alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|"
+    "illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|"
+    "missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|"
+    "ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|"
+    "virginia|washington|west virginia|wisconsin|wyoming"
+)
+US_PLACES = re.compile(
+    r"\bus\b|\busa\b|u\.s\.|united states|north america|americas|canada|toronto|vancouver|montreal|"
+    r"\b(" + _US_STATES + r")\b|san francisco|bay area|boston|seattle|austin|denver|charlotte|chicago|"
+    r"los angeles|san diego|philadelphia|atlanta|\bnyc\b"
+)
+# A trailing state code: "Athens, GA". Only real USPS codes, so "London, UK" stays the United Kingdom.
+US_STATE_CODE = re.compile(
+    r",\s*(al|ak|az|ar|ca|co|ct|de|fl|ga|hi|id|il|in|ia|ks|ky|la|me|md|ma|mi|mn|ms|mo|mt|ne|nv|nh|nj|nm|ny|nc|nd|"
+    r"oh|ok|or|pa|ri|sc|sd|tn|tx|ut|vt|va|wa|wv|wi|wy|dc)\)?\s*$"
+)
+# State codes that are also European country codes: with a European place in the entry, Europe wins.
+_AMBIGUOUS_CODES = {"de", "mt", "al", "md", "me"}
+ELSEWHERE_PLACES = re.compile(
+    r"\b(india|argentina|colombia|brazil|mexico|chile|peru|australia|new zealand|singapore|japan|israel|"
+    r"philippines|nigeria|kenya|pakistan|china|hong kong|taiwan|korea|vietnam|thailand|indonesia|malaysia|"
+    r"turkey|t[uü]rkiye|egypt|south africa|united arab emirates|uae|saudi arabia|qatar|"
+    r"sydney|melbourne|tel aviv|bangalore|bengaluru|hyderabad|mumbai|dubai|tokyo|s[aã]o paulo|buenos aires)\b"
+)
+
+SCOPE_VERDICT = {
+    "europe-wide": "europe-remote", "europe-multi": "europe-partial", "europe-single": "country-remote",
+    "us": "us-remote", "elsewhere": "elsewhere-remote", "none": "remote-unclear",
+}
 VERDICTS = {
     "europe-remote": "Remote, with a Europe signal",
+    "europe-partial": "Remote, several European countries listed (verify: Czechia not named)",
     "remote-unclear": "Remote, region unclear (ask the recruiter)",
+    "country-remote": "Remote, limited to one or two other countries",
     "europe-onsite": "European office, not flagged remote",
     "flag-only": "Remote flag only, office location (verify)",
-    "us-remote": "Remote, US-only signal",
+    "us-remote": "Remote, US or Canada",
+    "elsewhere-remote": "Remote, outside Europe and the US",
     "other": "Other",
 }
 
@@ -433,6 +496,64 @@ VERDICTS = {
 def _hit(rx: re.Pattern, s: str) -> str | None:
     m = rx.search(s)
     return m.group(0) if m else None
+
+
+def split_locations(locations: list[str]) -> list[str]:
+    """Location strings as separate entries: split on ';' and '|' (a comma stays inside one entry)."""
+    return _dedupe(p.strip() for s in locations for p in re.split(r"[;|]", s or ""))
+
+
+def entry_regions(entry: str) -> set[str]:
+    """Where one location entry points: 'wide', 'cz', 'us', 'elsewhere', or European country names."""
+    e = entry.lower()
+    europe = {c for rx, c in _EUROPE_RX if rx.search(e)}
+    if US_PLACES.search(e):
+        return {"us"}
+    code = US_STATE_CODE.search(e)
+    if code and not (europe and code.group(1) in _AMBIGUOUS_CODES):
+        return {"us"}
+    out = set(europe)
+    if WIDE.search(e):
+        out.add("wide")
+    if CZECH.search(e):
+        out.add("cz")
+    if ELSEWHERE_PLACES.search(e):
+        out.add("elsewhere")
+    return out
+
+
+def _scope(job: Job, eu_txt: str | None, us_txt: str | None) -> tuple[str, set[str]]:
+    """Where the remote work may be done, from the location entries and the description's wording."""
+    tagged = [(bool(REMOTE_LOC.search(e.lower())), entry_regions(e)) for e in split_locations(job.locations)]
+    everything = set().union(*(r for _, r in tagged))
+    with_region = [r for is_remote, r in tagged if is_remote and r]
+    bare_remote = any(is_remote and not r for is_remote, r in tagged)
+    if job.remote_flag:                      # explicit flag: every entry says where
+        regions = set(everything)
+    elif with_region:                        # "Remote (US)" speaks for itself; "Finland" next to it is an office
+        regions = set().union(*with_region)
+    elif bare_remote:                        # "Remote" next to offices: a European office leaves the region open
+        regions = set() if everything - {"us", "elsewhere"} else set(everything)
+    else:                                    # remote known from the description only
+        regions = set(everything)
+    if eu_txt:
+        regions.add("wide")
+    countries = regions - {"wide", "cz", "us", "elsewhere"}
+    if us_txt:
+        scope = "us"
+    elif regions & {"wide", "cz"}:
+        scope = "europe-wide"
+    elif len(countries) >= 3:
+        scope = "europe-multi"
+    elif countries:
+        scope = "europe-single"
+    elif "us" in regions:
+        scope = "us"
+    elif "elsewhere" in regions:
+        scope = "elsewhere"
+    else:
+        scope = "none"
+    return scope, regions
 
 
 def classify(job: Job) -> Job:
@@ -449,28 +570,21 @@ def classify(job: Job) -> Job:
     office = bool(HYBRID.search(f"{loc} | {job.title.lower()}")) and not loc_remote
     if not remote and not office and (h := _hit(REMOTE_TXT, text)):
         remote = True; r.append(f"description says '{h}'")
-    if not remote and job.remote_weak and not office:
-        remote_weak_only = True
-    else:
-        remote_weak_only = False
+    remote_weak_only = not remote and job.remote_weak and not office
 
-    eu_loc, eu_txt = _hit(EUROPE_LOC, loc), _hit(EUROPE_TXT, text)
-    us_loc, us_txt = _hit(US_LOC, loc), _hit(US_ONLY_TXT, text)
-    if eu_loc: r.append(f"location mentions '{eu_loc}'")
+    eu_txt, us_txt = _hit(EUROPE_TXT, text), _hit(US_ONLY_TXT, text)
     if eu_txt: r.append(f"description mentions '{eu_txt}'")
-    if us_loc: r.append(f"location mentions '{us_loc}'")
     if us_txt: r.append(f"description has US-only wording '{us_txt}'")
 
+    job.scope = "none"
     if remote_weak_only:
         r.append("only Ashby's remote flag says remote, and the location is an office")
         job.verdict = "flag-only"
-    elif remote and (eu_loc or eu_txt):
-        job.verdict = "europe-remote"
-    elif remote and (us_loc or us_txt):
-        job.verdict = "us-remote"
     elif remote:
-        job.verdict = "remote-unclear"
-    elif eu_loc:
+        job.scope, regions = _scope(job, eu_txt, us_txt)
+        r.append(f"scope: {job.scope}" + (f" ({', '.join(sorted(regions))})" if regions else ""))
+        job.verdict = SCOPE_VERDICT[job.scope]
+    elif any(entry_regions(e) - {"us", "elsewhere"} for e in split_locations(job.locations)):
         job.verdict = "europe-onsite"
     else:
         job.verdict = "other"
@@ -564,7 +678,6 @@ def student_roles(jobs, cfg: dict, bio_hints: list[re.Pattern]) -> list[Job]:
     verdicts = set(cfg.get("verdicts", ["europe-remote", "remote-unclear"]))
     local = re.compile(cfg["local"], re.I) if cfg.get("local") else None
     languages = set(cfg.get("languages", []))
-    region = re.compile(cfg["region_ok"], re.I) if cfg.get("region_ok") else None
     blocked = [re.compile(p, re.I) for p in cfg.get("exclude_text", [])]
     out = []
     for j in jobs:
@@ -585,7 +698,7 @@ def student_roles(jobs, cfg: dict, bio_hints: list[re.Pattern]) -> list[Job]:
             continue
         # Remote across Europe: the posting must name Europe/EU/EMEA (or Czechia, or anywhere), not just
         # some other single country such as "Remote, Germany".
-        if region and not near and not (region.search(loc) or EUROPE_TXT.search(j.text.lower())):
+        if not near and j.scope != "europe-wide":
             continue
         j.profile, j.bio = hits, bio
         out.append(j)
@@ -1150,7 +1263,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     bio_hints = [re.compile(p, re.I) for p in f.get("bio_hints", [])]
     stu = cfg.get("students", {})
     languages = set(f.get("languages", []))
-    wanted = set(f.get("verdicts", ["europe-remote", "remote-unclear"]))
+    wanted = set(f.get("verdicts", ["europe-remote", "europe-partial", "remote-unclear"]))
     disc_cfg = cfg.get("discovery", {})
     vc_cfg = cfg.get("vc_boards", {})
     workers = int(cfg.get("settings", {}).get("max_workers", 16))

@@ -71,16 +71,27 @@ The `[students]` block in `companies.toml` adds a section for internships, worki
 
 - a student- or junior-type title (`titles`, minus `exclude` such as senior/lead);
 - a profile topic in the title (`topics`) or a bio connection (`bio_hints`);
-- remote work that is open across Europe: the location or the description must name Europe, the EU, EMEA, Czechia or anywhere (`region_ok`), so "Remote, Germany" or a list of other countries is dropped. On-site roles count only when the location matches `local` (Prague). `exclude_text` drops postings tied to Germany whatever the location says;
+- remote work that is open across Europe: the location or the description must name Europe, the EU, EMEA, Czechia or anywhere, so "Remote, Germany" or a list of other countries is dropped. On-site roles count only when the location matches `local` (Prague). `exclude_text` drops postings tied to Germany whatever the location says;
 - a posting in an accepted language (`languages = ["en", "es"]`): roles written in another language, or that require one ("fluent German required"), are dropped; "German is a plus" is fine. It is a keyword check, so it can misjudge a few postings.
 
 These roles appear only in this section, are capped at `max` new ones per run (newest first), and count towards the "new roles" total. `enabled = false` turns the section off.
 
 ## How roles are sorted
 
-- **Remote, with a Europe signal**: remote in the ATS flag, location, or description, plus a European place or phrase such as "EMEA", "Europe-based" or "CET".
-- **Remote, region unclear**: remote with nothing about region. Worth one email asking whether they can hire in Czechia.
-- **European office**: not flagged remote (off by default; add `europe-onsite` to `verdicts`).
-- **US-only remote**: wording like "authorized to work in the United States" (off by default).
+Remote roles are sorted by where the work may be done, read from each location entry and the description:
 
-Each role lists the matched phrases under "why", so you can see what drove the call. It's keyword matching, so expect the occasional misread.
+- **Remote, with a Europe signal**: Europe-wide, EU, EMEA, worldwide or anywhere, or Czechia named.
+- **Remote, several European countries listed**: three or more countries, Czechia not among them. Worth checking.
+- **Remote, region unclear**: remote with nothing about region. Worth one email asking whether they can hire in Czechia.
+
+Hidden by default (add the name to `verdicts` to see them):
+
+- `country-remote`: limited to one or two other European countries, such as "Remote, Germany".
+- `us-remote`: US or Canada, or wording like "authorized to work in the United States", which outranks any European place.
+- `elsewhere-remote`: another named region, such as "Remote - India".
+- `europe-onsite`: a European office, not flagged remote.
+- `flag-only`: only Ashby's remote flag says remote and the location is an office.
+
+A "Remote" entry is tied to the place named in the same entry: "Finland; Remote (US)" is remote in the US. A bare
+"Remote" next to a European office leaves the region unclear. Each role lists the matched phrases and the scope
+under "why", so you can see what drove the call. It's keyword matching, so expect the occasional misread.

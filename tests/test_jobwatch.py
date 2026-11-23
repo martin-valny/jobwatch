@@ -56,12 +56,11 @@ def test_lever_epoch_and_remote_flag():
 def test_verdicts():
     v = {**by_id(jw.parse_ashby("P", ASHBY, "ashby", "p")), **by_id(jw.parse_greenhouse("X", GREENHOUSE, "greenhouse", "x")),
          **by_id(jw.parse_lever("Y", LEVER, "lever", "y"))}
-    assert v["a1"].verdict == "europe-remote"      # Zurich + Remote (the Proxima case)
+    assert v["a1"].verdict == "remote-unclear"     # Zurich + Boston + bare "Remote" (the Proxima case): region not stated
     assert v["11"].verdict == "us-remote"          # US work-authorization wording
     assert v["12"].verdict == "europe-remote"      # Europe in description
     assert v["l1"].verdict == "remote-unclear"     # remote, no region
     assert v["l2"].verdict == "europe-onsite"
-    assert any("zurich" in r for r in v["a1"].reasons)
 
 
 def test_us_token_in_description_is_not_misread():
@@ -192,15 +191,15 @@ def test_smartrecruiters_pages_and_country_codes():
     assert [j.id for j in jobs] == ["s1", "s2", "s3"]          # 2 pages fetched
     v = by_id(jobs)
     assert jobs[0].url == "https://jobs.smartrecruiters.com/acme/s1"
-    assert v["s1"].verdict == "europe-remote"                 # 'ch' -> Switzerland
-    assert v["s3"].verdict == "europe-remote"
+    assert v["s1"].verdict == "country-remote"                # 'ch' -> Switzerland: one country only
+    assert v["s3"].verdict == "country-remote"
     assert v["s2"].verdict == "other"
 
 
 def test_workable_merges_duplicate_locations():
     jobs = jw.parse_workable("Acme", WORKABLE, "workable", "acme")
     assert len(jobs) == 1 and jobs[0].locations == ["Amsterdam, Netherlands", "Berlin, Germany"]
-    assert jw.classify(jobs[0]).verdict == "europe-remote"
+    assert jw.classify(jobs[0]).verdict == "country-remote"   # remote in the Netherlands or Germany only
 
 
 def test_recruitee():
@@ -214,7 +213,7 @@ def test_personio_xml():
     j = jw.parse_personio("Acme", root, "personio", "acme")[0]
     assert (j.id, j.title, j.url) == ("42", "Computational Biologist (m/f/d)", "https://acme.jobs.personio.de/job/42")
     assert j.locations == ["Munich", "Remote"] and "Remote within Germany" in j.text
-    assert jw.classify(j).verdict == "europe-remote"
+    assert jw.classify(j).verdict == "remote-unclear"         # bare "Remote" next to a European office
 
 
 def test_html_page_for_unknown_subdomain_is_not_a_board():
@@ -768,7 +767,6 @@ EARLY_CAREER = {
     "titles": ["\\bintern(ship)?s?\\b", "\\bjunior\\b", "entry[- ]level", "\\bgraduate\\b"],
     "exclude": ["senior"], "topics": ["data", "analy", "biolog", "research"],
     "verdicts": ["europe-remote", "remote-unclear"],
-    "region_ok": "europe|european|\\beu\\b|emea|czech|prague|praha|worldwide|anywhere|global",
     "exclude_text": ["germany[- ]based", "based in germany"], "local": "prague|praha", "languages": ["en", "es"],
 }
 ENGLISH = "We are a small team and you will work with our analysts on data projects for our customers. "
@@ -892,9 +890,9 @@ def test_ashby_remote_flag_alone_is_not_trusted():
     assert j.verdict == "flag-only" and not j.remote_flag and "office" in " ".join(j.reasons)
     assert ashby_job(isRemote=True, workplaceType="Hybrid").verdict == "europe-onsite"
     assert ashby_job(isRemote=True, workplaceType="OnSite").verdict == "europe-onsite"
-    assert ashby_job(isRemote=True, workplaceType="Remote").verdict == "europe-remote"
-    assert ashby_job(workplaceType="Remote").verdict == "europe-remote"
-    assert ashby_job(isRemote=True, location="London; Remote").verdict == "europe-remote"   # the location says it too
+    assert ashby_job(isRemote=True, workplaceType="Remote").verdict == "country-remote"     # remote, UK only
+    assert ashby_job(workplaceType="Remote").verdict == "country-remote"
+    assert ashby_job(isRemote=True, location="London; Remote").verdict == "remote-unclear"  # the location says it too
     assert ashby_job(isRemote=False).verdict == "europe-onsite"
 
 
@@ -903,7 +901,7 @@ def test_hybrid_location_overrides_remote_wording_in_the_description():
                     "This is a remote role for the right person.")
     assert jw.classify(hybrid).verdict == "europe-onsite"
     both = jw.Job("c", "greenhouse", "2", "Data Scientist", ["Hybrid - Helsinki; Remote, Finland"], None, "u", "")
-    assert jw.classify(both).verdict == "europe-remote"
+    assert jw.classify(both).verdict == "country-remote"
     titled = jw.Job("c", "greenhouse", "3", "Data Scientist (Hybrid)", ["Paris, France"], None, "u", "Work remotely sometimes.")
     assert jw.classify(titled).verdict == "europe-onsite"
 
@@ -926,3 +924,65 @@ def test_flag_only_roles_are_hidden_but_counted_and_can_be_enabled(tmp_path: Pat
     cfg.write_text(base.format('"europe-remote", "remote-unclear", "flag-only"'))
     report2, n2 = jw.run(cfg, tmp_path / "b.json", None, False, fetch, today=date(2026, 10, 19))
     assert n2 == 2 and "Remote flag only, office location (verify)" in report2 and "hidden" not in report2
+
+
+# --------------------------------------------------------------------------- scope: where the remote work may be done
+
+def scope_of(locations, flag=None, text="", weak=False):
+    j = jw.classify(jw.Job("c", "ashby", "1", "Data Scientist", locations, flag, "u", text, remote_weak=weak))
+    return j.scope, j.verdict
+
+
+def test_scope_single_country_is_not_europe_remote():
+    assert scope_of(["Remote, Germany"]) == ("europe-single", "country-remote")
+    assert scope_of(["Germany"], flag=True) == ("europe-single", "country-remote")
+    assert scope_of(["Berlin, Germany"], flag=True) == ("europe-single", "country-remote")
+    assert scope_of(["Remote, Germany", "Remote, France"]) == ("europe-single", "country-remote")
+
+
+def test_scope_europe_wide_and_czechia():
+    assert scope_of(["Remote, Europe"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote - EMEA"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote - Czechia"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote, Anywhere"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Brno"], flag=True) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote"], text="Work remotely from anywhere in Europe.") == ("europe-wide", "europe-remote")
+
+
+def test_scope_three_or_more_countries_is_partial():
+    assert scope_of(["Remote", "Denmark", "Poland", "United Kingdom", "Netherlands", "France"], flag=True) == \
+        ("europe-multi", "europe-partial")
+    assert scope_of(["Remote, Hungary; Remote, Poland; Remote, Serbia"]) == ("europe-multi", "europe-partial")
+
+
+def test_scope_region_stated_elsewhere_is_not_unclear():
+    assert scope_of(["Remote - India"]) == ("elsewhere", "elsewhere-remote")
+    assert scope_of(["Argentina - Fully Remote"], flag=True) == ("elsewhere", "elsewhere-remote")
+    assert scope_of(["Remote", "Charlotte, North Carolina", "Austin, Texas"], flag=True) == ("us", "us-remote")
+    assert scope_of(["San Francisco, CA", "New York, NY", "Remote"]) == ("us", "us-remote")
+    assert scope_of(["Remote"]) == ("none", "remote-unclear")
+
+
+def test_scope_us_wording_outranks_a_european_place():
+    text = "You must be legally authorized to work in the United States."
+    assert scope_of(["US", "CA", "UK"], flag=True, text=text) == ("us", "us-remote")
+
+
+def test_scope_remote_word_binds_to_its_own_entry():
+    assert scope_of(["Finland", "Remote (US)"]) == ("us", "us-remote")
+    # with an explicit remote flag every entry counts
+    assert scope_of(["Europe", "Israel (remote)"], flag=True) == ("europe-wide", "europe-remote")
+
+
+def test_scope_bare_remote_next_to_a_european_office_stays_unclear():
+    # the Proxima case: remote is offered, the region is not stated
+    assert scope_of(["Zurich ; Boston; New York; Remote"]) == ("none", "remote-unclear")
+
+
+def test_scope_lookalike_place_names():
+    assert scope_of(["Remote - Indianapolis, Indiana"]) == ("us", "us-remote")
+    assert scope_of(["Remote - Athens, GA"]) == ("us", "us-remote")
+    assert scope_of(["Remote - Georgia, US"]) == ("us", "us-remote")
+    assert scope_of(["Remote - Toronto, Canada"]) == ("us", "us-remote")
+    assert scope_of(["Remote - London, UK"]) == ("europe-single", "country-remote")
+    assert jw.split_locations(["Zurich ; Boston| Remote, Germany"]) == ["Zurich", "Boston", "Remote, Germany"]
