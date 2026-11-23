@@ -986,3 +986,80 @@ def test_scope_lookalike_place_names():
     assert scope_of(["Remote - Toronto, Canada"]) == ("us", "us-remote")
     assert scope_of(["Remote - London, UK"]) == ("europe-single", "country-remote")
     assert jw.split_locations(["Zurich ; Boston| Remote, Germany"]) == ["Zurich", "Boston", "Remote, Germany"]
+
+
+# --------------------------------------------------------------------------- model reading
+
+class FakeMessages:
+    def __init__(self, answer=None, stop="end_turn", error=None):
+        self.answer, self.stop, self.error, self.calls = answer, stop, error, []
+
+    def create(self, **kw):
+        self.calls.append(kw)
+        if self.error:
+            raise self.error
+        block = type("B", (), {"type": "text", "text": json.dumps(self.answer)})()
+        return type("R", (), {"stop_reason": self.stop, "content": [block]})()
+
+
+class FakeClient:
+    def __init__(self, **kw):
+        self.messages = FakeMessages(**kw)
+
+
+POSTING = "We are remote-first. You can work from any EU country through our employer of record."
+YES = {"remote": True, "where": "any EU country", "czechia": "yes", "employment": "employer_of_record",
+       "quote": "You can work from any EU country through our employer of record."}
+
+
+def read_job(locations=("Remote",), text=POSTING, flag=None):
+    return jw.classify(jw.Job("Acme", "ashby", "1", "Bioinformatician", list(locations), flag, "u", text))
+
+
+def test_ask_model_sends_the_posting_and_returns_the_answer():
+    client = FakeClient(answer=YES)
+    assert jw.ask_model(read_job(), client) == YES
+    call = client.messages.calls[0]
+    assert call["model"] == "claude-haiku-5-5"
+    assert call["output_config"]["format"]["type"] == "json_schema"
+    assert "temperature" not in call and "thinking" not in call
+    assert POSTING in call["messages"][0]["content"] and "Bioinformatician" in call["messages"][0]["content"]
+
+
+def test_ask_model_marks_a_cut_posting_and_survives_failures():
+    client = FakeClient(answer=YES)
+    jw.ask_model(read_job(text="x" * 20000), client)
+    sent = client.messages.calls[0]["messages"][0]["content"]
+    assert "x" * 12000 in sent and "x" * 12001 not in sent and "cut at 12,000 characters" in sent
+    assert jw.ask_model(read_job(), FakeClient(answer=YES, stop="refusal")) is None
+    assert jw.ask_model(read_job(), FakeClient(answer=YES, stop="max_tokens")) is None
+    assert jw.ask_model(read_job(), FakeClient(error=RuntimeError("network down"))) is None
+    assert jw.ask_model(read_job(text=""), FakeClient(answer=YES)) is None      # nothing to read
+
+
+def test_quote_must_appear_in_the_posting():
+    j = read_job()
+    assert jw.quote_found("you can work  from any EU country", j)               # case and spacing
+    assert jw.quote_found("We are remote‑first.", j)                         # typographic hyphen
+    assert not jw.quote_found("Open to candidates in Czechia.", j)
+    assert not jw.quote_found("", j)
+
+
+def test_apply_reading_table():
+    def after(locations, answer, flag=None):
+        j = jw.apply_reading(read_job(locations, flag=flag), answer)
+        return j.verdict, bool(j.verify)
+    no = {**YES, "czechia": "no", "quote": "We are remote-first."}
+    unsure = {**YES, "czechia": "unclear", "quote": "We are remote-first."}
+    assert after(["Remote"], YES) == ("europe-remote", False)
+    assert after(["Remote"], no) == ("not-open", False)
+    assert after(["Remote"], unsure) == ("remote-unclear", True)
+    assert after(["Remote, Germany"], YES) == ("europe-remote", True)           # rules disagreed: verify
+    assert after(["Remote, Germany"], no) == ("country-remote", False)
+    assert after(["Remote, Europe"], no) == ("europe-remote", True)             # never dropped on disagreement
+    assert after(["Remote", "Spain", "Italy", "Poland"], no, flag=True) == ("not-open", False)
+    assert after(["Remote"], {**YES, "remote": False}) == ("not-open", False)
+    assert after(["Remote"], {**YES, "quote": "Invented sentence."}) == ("remote-unclear", False)   # discarded
+    assert after(["Remote"], None) == ("remote-unclear", False)
+    j = jw.apply_reading(read_job(), YES)
+    assert j.reading == YES and any("employer of record" in r for r in j.reasons)

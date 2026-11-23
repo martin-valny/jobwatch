@@ -55,6 +55,8 @@ class Job:
     bio: list[str] = field(default_factory=list)  # soft bio connection found (broader matches only)
     profile: list[str] = field(default_factory=list)  # profile topics found in the title (student roles only)
     scope: str = ""  # where the remote work may be done (see classify)
+    verify: str = ""  # a note for the report when a person should check the posting
+    reading: dict | None = None  # the model's answer, once applied (see apply_reading)
     remote_weak: bool = False  # only a flag that is known to over-report (Ashby's isRemote) says remote
 
     @property
@@ -489,6 +491,7 @@ VERDICTS = {
     "flag-only": "Remote flag only, office location (verify)",
     "us-remote": "Remote, US or Canada",
     "elsewhere-remote": "Remote, outside Europe and the US",
+    "not-open": "Read as not open to Czechia",
     "other": "Other",
 }
 
@@ -589,6 +592,119 @@ def classify(job: Job) -> Job:
     else:
         job.verdict = "other"
     job.reasons = r
+    return job
+
+
+# --------------------------------------------------------------------------- model reading
+
+MODEL = "claude-haiku-5-5"
+MAX_POSTING_CHARS = 12000
+# Rule verdicts worth a second opinion. country-remote is included so the model can rescue roles the rules
+# judged too strictly; US and elsewhere roles are not read.
+READ_VERDICTS = {"europe-remote", "europe-partial", "remote-unclear", "country-remote"}
+READ_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "remote": {"type": "boolean"},
+        "where": {"type": "string"},
+        "czechia": {"type": "string", "enum": ["yes", "no", "unclear"]},
+        "employment": {"type": "string", "enum": ["local_entity", "employer_of_record", "contractor", "unstated"]},
+        "quote": {"type": "string"},
+    },
+    "required": ["remote", "where", "czechia", "employment", "quote"],
+    "additionalProperties": False,
+}
+READ_PROMPT = """\
+You read one job posting and decide whether a person who lives in the Czech Republic, is an EU citizen, and
+will not relocate could take the job.
+
+Answer "yes" only if the posting states the job can be done remotely from the Czech Republic: it names Czechia,
+or says Europe, the EU, EMEA or worldwide without excluding it. Answer "no" if the job needs presence in an
+office, or limits where the person may live to places that do not include the Czech Republic (for example a
+list of countries, "US only", or a required work permit for another country). Answer "unclear" if the posting
+does not say where the person may live. A time-zone requirement alone is not a location limit.
+
+"quote" must be one sentence or phrase copied exactly from the posting that your answer rests on. If nothing in
+the posting supports an answer, answer "unclear" and quote the closest sentence about location.
+"where" is a few words naming where the person may live, in the posting's own terms.
+"""
+
+
+def make_client():
+    """An Anthropic client when a key is set and the package is installed; None otherwise (rules decide alone)."""
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        return None
+    try:
+        import anthropic
+    except ImportError:
+        return None
+    return anthropic.Anthropic()
+
+
+def ask_model(job: Job, client) -> dict | None:
+    """One reading of one posting. None when there is nothing to read or the call did not give a usable answer."""
+    if not job.text.strip():
+        return None
+    text = job.text
+    if len(text) > MAX_POSTING_CHARS:
+        text = text[:MAX_POSTING_CHARS] + "\n(posting cut at 12,000 characters)"
+    posting = (f"Title: {job.title}\nCompany: {job.company}\nLocations: {'; '.join(job.locations)}\n"
+               f"Posting:\n{text}")
+    try:
+        response = client.messages.create(
+            model=MODEL,
+            max_tokens=1024,
+            system=READ_PROMPT,
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": READ_SCHEMA}},
+            messages=[{"role": "user", "content": posting}],
+        )
+        if response.stop_reason != "end_turn":
+            return None
+        answer = json.loads(next(b.text for b in response.content if b.type == "text"))
+        if not isinstance(answer, dict) or set(answer) != set(READ_SCHEMA["required"]):
+            return None
+        return answer
+    except Exception:  # the client is optional, so its error classes can't be named here
+        return None
+
+
+_QUOTE_FIX = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"',
+                            **{chr(c): "-" for c in range(0x2010, 0x2016)}})
+
+
+def _norm(s: str) -> str:
+    return " ".join(s.translate(_QUOTE_FIX).lower().split())
+
+
+def quote_found(quote: str, job: Job) -> bool:
+    """Whether the sentence the model relied on is really in the posting (ignoring case, spacing, typography)."""
+    q = _norm(quote or "")
+    return len(q) >= 8 and q in _norm(f"{job.title} {' '.join(job.locations)} {job.text}")
+
+
+def apply_reading(job: Job, reading: dict | None) -> Job:
+    """Adjust a rule verdict with the model's reading. A reading whose quote is not in the posting is ignored,
+    and a role is never hidden when the rules and the model disagree about a role the rules put in the top group."""
+    if not reading or not quote_found(reading.get("quote", ""), job):
+        return job
+    job.reading = reading
+    answer = reading["czechia"] if reading["remote"] else "no"
+    job.reasons = job.reasons + [f"model: {answer}, {reading['where']}, {reading['employment'].replace('_', ' ')}: "
+                                 f"\"{reading['quote']}\""]
+    disagree, unsure = "rules and model disagree; check the posting", "model could not tell; check the posting"
+    v = job.verdict
+    if v == "europe-remote":
+        if answer != "yes":
+            job.verify = disagree if answer == "no" else unsure
+    elif v in ("europe-partial", "remote-unclear"):
+        if answer == "yes":
+            job.verdict = "europe-remote"
+        elif answer == "no":
+            job.verdict = "not-open"
+        else:
+            job.verify = unsure
+    elif v == "country-remote" and answer == "yes":
+        job.verdict, job.verify = "europe-remote", disagree
     return job
 
 
