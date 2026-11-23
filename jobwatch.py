@@ -750,16 +750,21 @@ def make_client():
         return None
 
 
+def _posting(job: Job, cut: bool = True) -> str:
+    """The role as the model is shown it: labelled title, company, locations and form choices, then the text."""
+    text = job.text
+    if cut and len(text) > MAX_POSTING_CHARS:
+        text = text[:MAX_POSTING_CHARS] + "\n(posting cut at 12,000 characters)"
+    form = f"Application form location choices: {'; '.join(job.form)}\n" if job.form else ""
+    return (f"Title: {job.title}\nCompany: {job.company}\nLocations: {'; '.join(job.locations)}\n{form}"
+            f"Posting:\n{text}")
+
+
 def ask_model(job: Job, client) -> dict | None:
     """One reading of one posting. None when there is nothing to read or the call did not give a usable answer."""
     if not job.text.strip():
         return None
-    text = job.text
-    if len(text) > MAX_POSTING_CHARS:
-        text = text[:MAX_POSTING_CHARS] + "\n(posting cut at 12,000 characters)"
-    form = f"Application form location choices: {'; '.join(job.form)}\n" if job.form else ""
-    posting = (f"Title: {job.title}\nCompany: {job.company}\nLocations: {'; '.join(job.locations)}\n{form}"
-               f"Posting:\n{text}")
+    posting = _posting(job)
     try:
         response = client.messages.create(
             model=MODEL,
@@ -783,13 +788,15 @@ _QUOTE_FIX = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"',
 
 
 def _norm(s: str) -> str:
-    return " ".join(s.translate(_QUOTE_FIX).lower().split())
+    """Letters and digits only, lower case: quotes are compared without spacing, punctuation or typography."""
+    return re.sub(r"[\W_]+", "", s.translate(_QUOTE_FIX).lower())
 
 
 def quote_found(quote: str, job: Job) -> bool:
-    """Whether the sentence the model relied on is really in the posting (ignoring case, spacing, typography)."""
+    """Whether the text the model relied on is really in what it was shown (the labelled lines included), ignoring
+    case, spacing and punctuation. Very short quotes don't count."""
     q = _norm(quote or "")
-    return len(q) >= 8 and q in _norm(f"{job.title} {'; '.join(job.locations)} {'; '.join(job.form)} {job.text}")
+    return len(q) >= 5 and q in _norm(_posting(job, cut=False))
 
 
 def apply_reading(job: Job, reading: dict | None) -> Job:

@@ -1372,3 +1372,17 @@ def test_form_choices_reach_the_model_and_count_as_quotable():
     jw.ask_model(j, client)
     assert "Application form location choices: EU Remote; Berlin" in client.messages.calls[0]["messages"][0]["content"]
     assert jw.quote_found("EU Remote; Berlin", j)
+
+
+def test_quotes_from_the_lines_the_model_is_shown_are_found():
+    # found by running the real model on 78 live roles: 42 quotes began with the "Locations:" label it was shown
+    j = jw.classify(jw.Job("Acme", "ashby", "1", "Bioinformatician", ["Europe", "Europe - Remote"], None, "u", POSTING,
+                           form=["EU Remote", "Berlin"]))
+    assert jw.quote_found("Locations: Europe; Europe - Remote", j)
+    assert jw.quote_found("Application form location choices: EU Remote; Berlin", j)
+    assert jw.quote_found("Europe", j)                                           # short, but a real location entry
+    assert jw.quote_found("You can work from any EU country, through our employer of record", j)   # punctuation differs
+    assert not jw.quote_found("Open to candidates anywhere in Europe.", j)
+    assert not jw.quote_found("EU", j) and not jw.quote_found("", j)
+    sent = FakeClient(answer=YES); jw.ask_model(j, sent)
+    assert jw.quote_found(sent.messages.calls[0]["messages"][0]["content"].splitlines()[2], j)   # the Locations line as sent
