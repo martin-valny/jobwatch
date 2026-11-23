@@ -882,27 +882,60 @@ def _posting(job: Job, cut: bool = True) -> str:
             f"Posting:\n{text}")
 
 
-def ask_model(job: Job, client) -> dict | None:
-    """One reading of one posting. None when there is nothing to read or the call did not give a usable answer."""
-    if not job.text.strip():
-        return None
-    posting = _posting(job)
+def ask_model(job: Job, client, strict: bool = False) -> dict | None:
+    """One reading of one posting. None when there is nothing to read or the call did not give a usable answer;
+    with strict=True it raises instead, saying what went wrong (used by check-model)."""
     try:
+        if not job.text.strip():
+            raise ValueError("the posting has no text to read")
         response = client.messages.create(
             model=MODEL,
             max_tokens=1024,
             system=read_prompt(),
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": READ_SCHEMA}},
-            messages=[{"role": "user", "content": posting}],
+            messages=[{"role": "user", "content": _posting(job)}],
         )
         if response.stop_reason != "end_turn":
-            return None
+            raise RuntimeError(f"the model stopped early: {response.stop_reason}")
         answer = json.loads(next(b.text for b in response.content if b.type == "text"))
         if not isinstance(answer, dict) or set(answer) != set(READ_SCHEMA["required"]):
-            return None
+            raise RuntimeError(f"the answer does not match the schema: {answer!r}")
         return answer
     except Exception:  # the client is optional, so its error classes can't be named here
+        if strict:
+            raise
         return None
+
+
+CHECK_JOB = dict(company="Example Bio", ats="check", id="1", title="Bioinformatics Scientist", locations=["Remote"],
+                 remote_flag=None, url="", text="We are remote-first. You can work from any EU country through our "
+                                                "employer of record.")
+
+
+def check_model(client=None, out=print) -> int:
+    """Send one built-in posting to the model and print the reading: 0 when the key and the reading work, 1 when
+    the call fails (the error is printed), 2 when there is no key or no client package."""
+    client = client or make_client()
+    if client is None:
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            out("ANTHROPIC_API_KEY is not set: set it to an Anthropic API key and run this again.")
+        else:
+            out("ANTHROPIC_API_KEY is set, but the Anthropic client could not be created. "
+                "Install it with: pip install anthropic")
+        return 2
+    job = classify(Job(**CHECK_JOB))
+    out(f"Asking {MODEL} to read a sample posting: {job.text!r}")
+    try:
+        reading = ask_model(job, client, strict=True)
+    except Exception as e:
+        out(f"The call failed: {type(e).__name__}: {e}")
+        return 1
+    placed = apply_reading(job, reading)
+    out(f"kind: {reading['where_kind']}; places: {', '.join(reading['countries']) or 'none named'}")
+    out(f"quote: \"{reading['quote']}\"")
+    out(f"group: {VERDICTS_FOR(HOME)[placed.verdict]}")
+    out("The key works.")
+    return 0
 
 
 _QUOTE_FIX = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"',
@@ -1968,6 +2001,7 @@ def main(argv=None) -> int:
     y.add_argument("--config", type=Path, default=Path("companies.toml"))
     y.add_argument("--out", type=Path, default=Path("companies_yc.toml"))
     y.add_argument("--if-older-than", type=int, metavar="DAYS")
+    sub.add_parser("check-model", help="send one sample posting to the model to confirm the API key works")
     l = sub.add_parser("learned", help="print learned companies as companies.toml entries")
     l.add_argument("--state", type=Path, default=Path(".jobwatch/state.json"))
     a = ap.parse_args(argv)
@@ -1975,6 +2009,9 @@ def main(argv=None) -> int:
     if a.cmd == "learned":
         print(learned_as_toml(load_state(a.state)))
         return 0
+
+    if a.cmd == "check-model":
+        return check_model()
 
     if a.cmd == "import-yc":
         last = generated_date(a.out)

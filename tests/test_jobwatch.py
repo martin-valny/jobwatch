@@ -1507,3 +1507,24 @@ def test_a_home_in_the_european_table_is_home_not_a_foreign_country():
     assert (j.scope, j.verdict) == ("europe-wide", "europe-remote") and "germany" not in j.reasons[-1]
     assert scope_of(["Remote, Deutschland"]) == ("europe-wide", "europe-remote")
     assert scope_of(["Remote, France", "Remote, Spain"]) == ("europe-single", "country-remote")
+
+
+# --------------------------------------------------------------------------- check-model
+
+def test_check_model_reports_success_and_each_failure(monkeypatch):
+    lines = []
+    assert jw.check_model(FakeClient(answer=YES), out=lines.append) == 0
+    assert any("Europe" in l for l in lines) and any("claude-haiku-5-5" in l for l in lines)
+    lines.clear()
+    assert jw.check_model(FakeClient(error=RuntimeError("401 invalid x-api-key")), out=lines.append) == 1
+    assert "401 invalid x-api-key" in " ".join(lines)
+    lines.clear()
+    monkeypatch.setattr(jw, "make_client", lambda: None)
+    assert jw.check_model(out=lines.append) == 2 and "ANTHROPIC_API_KEY" in " ".join(lines)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test"); lines.clear()
+    assert jw.check_model(out=lines.append) == 2 and "pip install anthropic" in " ".join(lines)
+
+
+def test_ask_model_strict_raises_what_went_wrong():
+    with pytest.raises(RuntimeError, match="max_tokens"):
+        jw.ask_model(read_job(), FakeClient(answer=YES, stop="max_tokens"), strict=True)

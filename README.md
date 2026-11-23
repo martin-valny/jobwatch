@@ -25,6 +25,7 @@ python jobwatch.py run                  # later runs: only new roles
 python jobwatch.py probe "Owkin" "Cradle"   # find a company's ATS + slug
 python jobwatch.py import-yc            # refresh companies_yc.toml
 python jobwatch.py learned              # learned companies, as companies.toml entries
+python jobwatch.py check-model          # confirm the model key works (one call)
 python -m pytest                        # offline tests
 ```
 
@@ -143,3 +144,6 @@ open the posting. The labelled roles and the script that scores against them are
 To turn it on, create an Anthropic API key and add it as the repository secret `ANTHROPIC_API_KEY` (Settings →
 Secrets and variables → Actions). Locally: `pip install anthropic` and set `ANTHROPIC_API_KEY`. Without a key, or
 with `enabled = false` under `[model]`, jobwatch sorts by rules alone and needs nothing installed.
+
+After adding a key, `python jobwatch.py check-model` sends one sample posting and prints the reading, or the exact
+error if the key or the client does not work.
