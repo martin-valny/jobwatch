@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python standard library; `anthropic` for the reading; pytest.
 
-**Spec:** `docs/superpowers/plans/2026-11-24-roadmap.md` (plan 4).
+**Spec:** `docs/superpowers/plans/2026-11-23-roadmap.md` (plan 4).
 
 ## Global Constraints
 
