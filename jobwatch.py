@@ -403,10 +403,15 @@ def _probe(name: str, attempts: list, fetch) -> dict | None:
 REMOTE_LOC = re.compile(r"remote|anywhere|distributed|work from home|\bwfh\b")
 REMOTE_TXT = re.compile(r"fully remote|100% remote|remote[- ]first|work remotely|remote (position|role|opportunity)")
 HYBRID = re.compile(r"hybrid|on-?site|in[- ]office|office[- ]based")
+# Wording that says the work may be done across Europe.
 EUROPE_TXT = re.compile(
-    r"(remote(ly)?|work) (from|in|within|across) (anywhere in )?(europe|the eu|emea)|"
-    r"(europe|eu)[- ]based|based in europe|european time ?zones?|\bcet\b|\bcest\b|\bemea\b"
+    r"remote(ly)? (from|in|within|across) (anywhere in )?(europe|the eu|emea)|"
+    r"work(ing)? (from|within|across) (anywhere in )?(europe|the eu|emea)|"
+    r"anywhere in (europe|the eu|emea)|(europe|eu)[- ]based|based in europe"
 )
+# Hints only: they turn up in right-to-work lines ("work in the EU") and in roles located elsewhere ("our EMEA
+# team"), so they are shown under "why" but do not decide the scope.
+EUROPE_HINT = re.compile(r"work in (europe|the eu)|european time ?zones?|\bcet\b|\bcest\b|\bemea\b")
 US_ONLY_TXT = re.compile(
     r"(must|need to|required to) (be|reside|live)[^.]{0,40}(united states|\bu\.?s\.?\b)|"
     r"\bus[- ]based (candidates|applicants) only|"
@@ -462,7 +467,7 @@ _US_STATES = (
 US_PLACES = re.compile(
     r"\bus\b|\busa\b|u\.s\.|united states|north america|americas|canada|toronto|vancouver|montreal|"
     r"\b(" + _US_STATES + r")\b|san francisco|bay area|boston|seattle|austin|denver|charlotte|chicago|"
-    r"los angeles|san diego|philadelphia|atlanta|\bnyc\b"
+    r"los angeles|san diego|philadelphia|atlanta|\bnyc\b|\bd\.c\.|washington,? dc\b"
 )
 # A trailing state code: "Athens, GA". Only real USPS codes, so "London, UK" stays the United Kingdom.
 US_STATE_CODE = re.compile(
@@ -475,6 +480,9 @@ ELSEWHERE_PLACES = re.compile(
     r"\b(india|argentina|colombia|brazil|mexico|chile|peru|australia|new zealand|singapore|japan|israel|"
     r"philippines|nigeria|kenya|pakistan|china|hong kong|taiwan|korea|vietnam|thailand|indonesia|malaysia|"
     r"turkey|t[uü]rkiye|egypt|south africa|united arab emirates|uae|saudi arabia|qatar|"
+    r"uruguay|ecuador|paraguay|bolivia|venezuela|costa rica|panama|guatemala|dominican republic|santo domingo|"
+    r"bangladesh|sri lanka|nepal|morocco|tunisia|ghana|uganda|ethiopia|"
+    r"latam|latin america|south america|apac|asia|africa|middle east|"
     r"sydney|melbourne|tel aviv|bangalore|bengaluru|hyderabad|mumbai|dubai|tokyo|s[aã]o paulo|buenos aires)\b"
 )
 
@@ -535,6 +543,8 @@ def _scope(job: Job, eu_txt: str | None, us_txt: str | None) -> tuple[str, set[s
         regions = set(everything)
     elif with_region:                        # "Remote (US)" speaks for itself; "Finland" next to it is an office
         regions = set().union(*with_region)
+    elif bare_remote and everything & {"wide", "cz"}:   # "Remote" next to "Europe": the region is stated
+        regions = set(everything)
     elif bare_remote:                        # "Remote" next to offices: a European office leaves the region open
         regions = set() if everything - {"us", "elsewhere"} else set(everything)
     else:                                    # remote known from the description only
@@ -577,6 +587,7 @@ def classify(job: Job) -> Job:
 
     eu_txt, us_txt = _hit(EUROPE_TXT, text), _hit(US_ONLY_TXT, text)
     if eu_txt: r.append(f"description mentions '{eu_txt}'")
+    elif (hint := _hit(EUROPE_HINT, text)): r.append(f"description hints at Europe ('{hint}', not counted)")
     if us_txt: r.append(f"description has US-only wording '{us_txt}'")
 
     job.scope, job.verify, job.reading = "none", "", None

@@ -1149,3 +1149,29 @@ def test_run_with_a_failing_client_finishes_and_says_what_was_not_read(tmp_path:
     report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23),
                        client=FakeClient(error=RuntimeError("401")))
     assert n == 1 and "region unclear" in report and "2 were not read" in report
+
+
+def test_scope_weak_europe_hints_in_the_description_do_not_make_a_role_europe_wide():
+    # found on live boards: "EMEA" or "CET" somewhere in the text of a role located elsewhere
+    assert scope_of(["Singapore", "Korea"], flag=True, text="You will partner with our EMEA team.") == \
+        ("elsewhere", "elsewhere-remote")
+    assert scope_of(["Germany"], flag=True, text="Covers the EMEA region.") == ("europe-single", "country-remote")
+    assert scope_of(["Italy"], flag=True, text="You must be authorised to work in the EU.") == \
+        ("europe-single", "country-remote")
+    assert scope_of(["Remote"], text="Our team spans EMEA.") == ("none", "remote-unclear")
+    j = jw.classify(jw.Job("c", "ashby", "1", "t", ["Remote"], None, "u", "Our team spans EMEA."))
+    assert any("emea" in r for r in j.reasons)                                   # still shown as a hint
+    assert scope_of(["Germany"], flag=True, text="This role is Europe-based.") == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote"], text="You can work remotely from anywhere in Europe.") == ("europe-wide", "europe-remote")
+
+
+def test_scope_bare_remote_next_to_a_region_entry_takes_that_region():
+    assert scope_of(["Remote", "Europe", "United States", "New York"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote", "Prague"]) == ("europe-wide", "europe-remote")
+
+
+def test_scope_more_places_outside_europe():
+    for place in ("Uruguay", "Ecuador - Fully Remote", "Paraguay", "Remote - LATAM", "Remote, APAC", "Santo Domingo"):
+        assert scope_of([place], flag=True) == ("elsewhere", "elsewhere-remote"), place
+    assert scope_of(["Washington, D.C."], flag=True) == ("us", "us-remote")
+    assert scope_of(["D.C."], flag=True) == ("us", "us-remote")
