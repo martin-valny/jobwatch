@@ -1058,7 +1058,7 @@ def test_apply_reading_table():
     assert after(["Remote, Germany"], no) == ("country-remote", False)
     assert after(["Remote, Europe"], no) == ("europe-remote", True)             # never dropped on disagreement
     assert after(["Remote", "Spain", "Italy", "Poland"], no, flag=True) == ("not-open", False)
-    assert after(["Remote"], {**YES, "remote": False}) == ("not-open", False)
+    assert after(["Remote"], {**YES, "remote": False}) == ("remote-unclear", True)   # contradicts itself: verify
     assert after(["Remote"], {**YES, "quote": "Invented sentence."}) == ("remote-unclear", False)   # discarded
     assert after(["Remote"], None) == ("remote-unclear", False)
     j = jw.apply_reading(read_job(), YES)
@@ -1102,7 +1102,7 @@ def test_reader_without_a_client_or_with_a_failing_one_keeps_rule_verdicts():
     state = {"readings": {}}
     reader = jw.Reader(state, FakeClient(error=RuntimeError("401")), cap=5, today=date(2026, 11, 23))
     assert reader(read_job(), new=True).verdict == "remote-unclear"
-    assert reader.unread == 1 and state["readings"] == {}                       # a failure is not cached
+    assert reader.unread == 1 and state["readings"] == {"ashby:Acme:1": {"failed": 1, "date": "2026-11-23"}}
 
 
 def test_old_state_file_without_readings_loads(tmp_path: Path):
@@ -1175,3 +1175,99 @@ def test_scope_more_places_outside_europe():
         assert scope_of([place], flag=True) == ("elsewhere", "elsewhere-remote"), place
     assert scope_of(["Washington, D.C."], flag=True) == ("us", "us-remote")
     assert scope_of(["D.C."], flag=True) == ("us", "us-remote")
+
+
+# --------------------------------------------------------------------------- findings from the branch review
+
+def test_us_wording_needs_the_country_not_the_pronoun():
+    assert scope_of(["Remote - Europe"], text="You must be able to join us for quarterly offsites.") == \
+        ("europe-wide", "europe-remote")
+    assert scope_of(["Remote"], text="Candidates must be excited to work with us.") == ("none", "remote-unclear")
+    assert scope_of(["Remote"], text="You must reside in the US.") == ("us", "us-remote")
+    assert scope_of(["Remote"], text="Must be authorized to work in the U.S. without sponsorship.") == ("us", "us-remote")
+
+
+def test_an_entry_naming_both_the_us_and_europe_is_not_us_only():
+    for loc in ("Remote - US or Europe", "Remote - Europe/US", "Remote, US, UK, EU", "Remote - EMEA / Americas",
+                "Remote - North America or Europe", "Remote - Europe, Canada", "New York or Remote (EU)",
+                "Remote - Worldwide (US hours)", "Remote (Prague, Czechia or Austin, TX)",
+                "Remote (United States) / Remote (Europe)"):
+        assert scope_of([loc]) == ("europe-wide", "europe-remote"), loc
+    assert scope_of(["Remote - US or UK"]) == ("europe-single", "country-remote")
+    assert scope_of(["Remote - Cambridge, MA"]) == ("us", "us-remote")           # a US town named like a European one
+
+
+def test_place_tables_do_not_match_inside_other_words_or_guess_ambiguous_codes():
+    assert scope_of(["Berlin-Charlottenburg; Remote"]) == ("none", "remote-unclear")
+    assert scope_of(["Remote, DE"]) == ("none", "remote-unclear")
+    assert scope_of(["Valletta, MT; Remote"]) == ("none", "remote-unclear")
+    assert scope_of(["Remote - Jerome, ID"]) == ("us", "us-remote")
+
+
+def test_us_boilerplate_does_not_hide_a_role_whose_location_names_europe_or_czechia():
+    text = "US applicants must be authorized to work in the United States."
+    for locs in (["Remote; Prague"], ["Remote - EMEA"]):
+        j = jw.classify(jw.Job("c", "ashby", "1", "t", locs, None, "u", text))
+        assert (j.scope, j.verdict) == ("europe-wide", "europe-remote") and "US-only wording" in j.verify, locs
+
+
+def test_europe_wording_in_the_description_does_not_override_a_location_outside_europe():
+    j = jw.classify(jw.Job("c", "ashby", "1", "t", ["Remote - US"], None, "u", "You will support our EU-based customers."))
+    assert (j.scope, j.verdict) == ("us", "us-remote") and "Europe" in j.verify
+    assert scope_of(["Remote (US)"], text="You will be working across Europe and the US.") == ("us", "us-remote")
+    assert scope_of(["Remote"], text="We are a museu-based collective.") == ("none", "remote-unclear")
+
+
+def test_a_model_no_on_remote_alone_is_a_disagreement_not_a_verdict():
+    j = jw.apply_reading(read_job(["Remote"]), {**YES, "remote": False, "czechia": "unclear", "quote": "We are remote-first."})
+    assert j.verdict == "remote-unclear" and j.verify
+    j = jw.apply_reading(read_job(["Remote"]), {**YES, "remote": False, "czechia": "no", "quote": "We are remote-first."})
+    assert j.verdict == "not-open"
+
+
+def test_run_says_how_many_roles_the_model_hid(tmp_path: Path):
+    cfg, fetch = _reading_board(tmp_path)
+    no = {**YES, "czechia": "no", "quote": "We are remote-first."}
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23), client=FakeClient(answer=no))
+    assert n == 0 and "1 role read as not open to Czechia is hidden" in report and '"not-open"' in report
+
+
+def test_reader_counts_attempts_against_the_cap_and_stops_after_repeated_failures():
+    def jobs(n):
+        return [jw.classify(jw.Job("Acme", "ashby", str(i), "Bioinformatician", ["Remote"], None, "u", POSTING)) for i in range(n)]
+    client = FakeClient(answer=YES, stop="max_tokens")
+    reader = jw.Reader({"readings": {}}, client, cap=2, today=date(2026, 11, 23))
+    for j in jobs(6):
+        reader(j, new=True)
+    assert len(client.messages.calls) == 2 and reader.unread == 6               # unusable answers still spend the cap
+    client = FakeClient(error=RuntimeError("down"))
+    reader = jw.Reader({"readings": {}}, client, cap=50, today=date(2026, 11, 23))
+    for j in jobs(10):
+        reader(j, new=True)
+    assert len(client.messages.calls) == 3 and reader.unread == 10              # three failures in a row: stop asking
+
+
+def test_reader_gives_up_on_a_role_that_never_yields_an_answer():
+    state, client = {"readings": {}}, FakeClient(answer=YES, stop="max_tokens")
+    for day in range(23, 29):                                                    # six runs; the role stays new (hidden)
+        jw.Reader(state, client, cap=5, today=date(2026, 11, day))(read_job(["Remote, Germany"]), new=True)
+    assert len(client.messages.calls) == 3 and state["readings"]["ashby:Acme:1"]["failed"] == 3
+    ok = FakeClient(answer=YES)
+    state = {"readings": {"ashby:Acme:1": {"failed": 1, "date": "2026-11-22"}}}
+    assert jw.Reader(state, ok, cap=5, today=date(2026, 11, 23))(read_job(), new=True).verdict == "europe-remote"
+    state = {"readings": {"ashby:Acme:1": {"czechia": "yes"}}}                   # a damaged entry is ignored, not a crash
+    assert jw.Reader(state, None, cap=5, today=date(2026, 11, 23))(read_job(), new=False).verdict == "remote-unclear"
+
+
+def test_run_says_when_a_key_is_set_but_the_package_is_missing(tmp_path: Path, monkeypatch):
+    import sys
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setitem(sys.modules, "anthropic", None)                          # import anthropic -> ImportError
+    cfg, fetch = _reading_board(tmp_path)
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
+    assert n == 1 and "anthropic package could not be loaded" in report
+
+
+def test_no_verify_note_when_the_location_itself_names_europe():
+    j = jw.classify(jw.Job("c", "ashby", "1", "t", ["Europe", "Israel (remote)"], True, "u", "Our team is Europe-based."))
+    assert (j.verdict, j.verify) == ("europe-remote", "")

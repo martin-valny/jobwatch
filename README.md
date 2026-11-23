@@ -109,7 +109,9 @@ take it and quotes the sentence it relied on.
 - "yes" moves a role into **Remote, with a Europe signal**; "no" moves an unclear or several-countries role to
   the hidden `not-open` group. A role the rules put in the top group is never hidden: if the model disagrees or
   can't tell, the role gets a `verify:` line instead.
-- Answers are saved in `.jobwatch/state.json`, so a role is read once. At most `max_reads` roles are read per run.
+- Answers are saved in `.jobwatch/state.json`, so a role is read once. At most `max_reads` calls are made per run,
+  failed ones included; after three failures in a row the run stops asking, and after three failed attempts a
+  role is left to the rules. The report says how many roles were not read and how many the model hid.
 - Postings without a description (SmartRecruiters) are not read.
 
 To turn it on, create an Anthropic API key and add it as the repository secret `ANTHROPIC_API_KEY` (Settings →

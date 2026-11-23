@@ -407,56 +407,49 @@ HYBRID = re.compile(r"hybrid|on-?site|in[- ]office|office[- ]based")
 EUROPE_TXT = re.compile(
     r"remote(ly)? (from|in|within|across) (anywhere in )?(europe|the eu|emea)|"
     r"work(ing)? (from|within|across) (anywhere in )?(europe|the eu|emea)|"
-    r"anywhere in (europe|the eu|emea)|(europe|eu)[- ]based|based in europe"
+    r"anywhere in (europe|the eu|emea)|\b(europe|eu)[- ]based|based in europe"
 )
 # Hints only: they turn up in right-to-work lines ("work in the EU") and in roles located elsewhere ("our EMEA
 # team"), so they are shown under "why" but do not decide the scope.
 EUROPE_HINT = re.compile(r"work in (europe|the eu)|european time ?zones?|\bcet\b|\bcest\b|\bemea\b")
+# Matched against the original text: "US" must be written as the country, so "join us" and "work with us" don't count.
+_US = r"((?i:united states)|\bU\.?S\.?A?\b)"
 US_ONLY_TXT = re.compile(
-    r"(must|need to|required to) (be|reside|live)[^.]{0,40}(united states|\bu\.?s\.?\b)|"
-    r"\bus[- ]based (candidates|applicants) only|"
-    r"authori[sz]ed to work in the (united states|u\.?s\.?)|"
-    r"within the (continental )?united states"
+    r"(?i:must|need to|required to) (?i:be|reside|live)[^.]{0,40}" + _US + r"|"
+    r"\bUS[- ](?i:based (candidates|applicants) only)|"
+    r"(?i:authori[sz]ed to work in the) " + _US + r"|"
+    r"(?i:within the (continental )?united states)"
 )
 
 # Where a location entry points. Cities count as their country, so "Berlin, Germany" is one country.
 WIDE = re.compile(r"europe|european|\bemea\b|\beu\b|worldwide|anywhere|global")
 CZECH = re.compile(r"czech|prague|praha|brno|ostrava")
-EUROPE_PLACES = {
-    r"united kingdom|\buk\b|england|scotland|wales|london|oxford|cambridge|manchester|edinburgh": "united kingdom",
-    r"ireland|dublin": "ireland",
-    r"germany|deutschland|berlin|munich|m[uü]nchen|hamburg|frankfurt|cologne|heidelberg": "germany",
-    r"france|paris|lyon": "france",
-    r"switzerland|z[uü]rich|basel|geneva|lausanne": "switzerland",
-    r"netherlands|amsterdam|rotterdam|utrecht|leiden": "netherlands",
-    r"belgium|brussels|leuven|ghent": "belgium",
-    r"denmark|copenhagen": "denmark",
-    r"sweden|stockholm|gothenburg": "sweden",
-    r"norway|oslo": "norway",
-    r"finland|helsinki": "finland",
-    r"spain|madrid|barcelona|valencia": "spain",
-    r"portugal|lisbon|porto\b": "portugal",
-    r"italy|milan|rome\b": "italy",
-    r"austria|vienna": "austria",
-    r"poland|warsaw|krak[oó]w|wroc[lł]aw|gda[nń]sk": "poland",
-    r"slovakia|bratislava": "slovakia",
-    r"slovenia|ljubljana": "slovenia",
-    r"croatia|zagreb": "croatia",
-    r"hungary|budapest": "hungary",
-    r"romania|bucharest|cluj": "romania",
-    r"bulgaria|sofia": "bulgaria",
-    r"serbia|belgrade": "serbia",
-    r"ukraine|kyiv|kiev|lviv": "ukraine",
-    r"greece|athens": "greece",
-    r"cyprus|nicosia|limassol": "cyprus",
-    r"\bmalta\b": "malta",
-    r"iceland|reykjav": "iceland",
-    r"estonia|tallinn": "estonia",
-    r"latvia|\briga\b": "latvia",
-    r"lithuania|vilnius": "lithuania",
+EUROPE_COUNTRIES = {
+    r"united kingdom|\buk\b|u\.k\.|england|scotland|wales|great britain": "united kingdom",
+    r"ireland": "ireland", r"germany|deutschland": "germany", r"france": "france", r"switzerland": "switzerland",
+    r"netherlands": "netherlands", r"belgium": "belgium", r"denmark": "denmark", r"sweden": "sweden",
+    r"norway": "norway", r"finland": "finland", r"spain": "spain", r"portugal": "portugal", r"italy": "italy",
+    r"austria": "austria", r"poland": "poland", r"slovakia": "slovakia", r"slovenia": "slovenia",
+    r"croatia": "croatia", r"hungary": "hungary", r"romania": "romania", r"bulgaria": "bulgaria",
+    r"serbia": "serbia", r"ukraine": "ukraine", r"greece": "greece", r"cyprus": "cyprus", r"\bmalta\b": "malta",
+    r"iceland": "iceland", r"estonia": "estonia", r"latvia": "latvia", r"lithuania": "lithuania",
     r"luxembourg": "luxembourg",
 }
-_EUROPE_RX = [(re.compile(p), c) for p, c in EUROPE_PLACES.items()]
+# Cities count only when the entry names no US place: "Athens, GA" and "Cambridge, MA" are in the US.
+EUROPE_CITIES = {
+    r"london|oxford|cambridge|manchester|edinburgh": "united kingdom", r"dublin": "ireland",
+    r"berlin|munich|m[uü]nchen|hamburg|frankfurt|cologne|heidelberg": "germany", r"paris|lyon": "france",
+    r"z[uü]rich|basel|geneva|lausanne": "switzerland", r"amsterdam|rotterdam|utrecht|leiden": "netherlands",
+    r"brussels|leuven|ghent": "belgium", r"copenhagen": "denmark", r"stockholm|gothenburg": "sweden",
+    r"oslo": "norway", r"helsinki": "finland", r"madrid|barcelona|valencia": "spain", r"lisbon|porto": "portugal",
+    r"milan|rome": "italy", r"vienna": "austria", r"warsaw|krak[oó]w|wroc[lł]aw|gda[nń]sk": "poland",
+    r"bratislava": "slovakia", r"ljubljana": "slovenia", r"zagreb": "croatia", r"budapest": "hungary",
+    r"bucharest|cluj": "romania", r"sofia": "bulgaria", r"belgrade": "serbia", r"kyiv|kiev|lviv": "ukraine",
+    r"athens": "greece", r"nicosia|limassol": "cyprus", r"reykjav[ií]k": "iceland", r"tallinn": "estonia",
+    r"riga": "latvia", r"vilnius": "lithuania",
+}
+_COUNTRY_RX = [(re.compile(p), c) for p, c in EUROPE_COUNTRIES.items()]
+_CITY_RX = [(re.compile(r"\b(" + p + r")\b"), c) for p, c in EUROPE_CITIES.items()]
 _US_STATES = (
     "alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|"
     "illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|"
@@ -465,16 +458,16 @@ _US_STATES = (
     "virginia|washington|west virginia|wisconsin|wyoming"
 )
 US_PLACES = re.compile(
-    r"\bus\b|\busa\b|u\.s\.|united states|north america|americas|canada|toronto|vancouver|montreal|"
-    r"\b(" + _US_STATES + r")\b|san francisco|bay area|boston|seattle|austin|denver|charlotte|chicago|"
-    r"los angeles|san diego|philadelphia|atlanta|\bnyc\b|\bd\.c\.|washington,? dc\b"
+    r"\bus\b|\busa\b|u\.s\.|united states|north america|americas|canada|"
+    r"\b(" + _US_STATES + r"|toronto|vancouver|montreal|san francisco|bay area|boston|seattle|austin|denver|"
+    r"charlotte|chicago|los angeles|san diego|philadelphia|atlanta|nyc)\b|\bd\.c\.|washington,? dc\b"
 )
 # A trailing state code: "Athens, GA". Only real USPS codes, so "London, UK" stays the United Kingdom.
 US_STATE_CODE = re.compile(
     r",\s*(al|ak|az|ar|ca|co|ct|de|fl|ga|hi|id|il|in|ia|ks|ky|la|me|md|ma|mi|mn|ms|mo|mt|ne|nv|nh|nj|nm|ny|nc|nd|"
     r"oh|ok|or|pa|ri|sc|sd|tn|tx|ut|vt|va|wa|wv|wi|wy|dc)\)?\s*$"
 )
-# State codes that are also European country codes: with a European place in the entry, Europe wins.
+# State codes that are also European country codes say nothing on their own ("Remote, DE", "Valletta, MT").
 _AMBIGUOUS_CODES = {"de", "mt", "al", "md", "me"}
 ELSEWHERE_PLACES = re.compile(
     r"\b(india|argentina|colombia|brazil|mexico|chile|peru|australia|new zealand|singapore|japan|israel|"
@@ -515,15 +508,16 @@ def split_locations(locations: list[str]) -> list[str]:
 
 
 def entry_regions(entry: str) -> set[str]:
-    """Where one location entry points: 'wide', 'cz', 'us', 'elsewhere', or European country names."""
+    """Where one location entry points: 'wide', 'cz', 'us', 'elsewhere', or European country names. An entry can
+    name several ("Remote - US or Europe")."""
     e = entry.lower()
-    europe = {c for rx, c in _EUROPE_RX if rx.search(e)}
-    if US_PLACES.search(e):
-        return {"us"}
     code = US_STATE_CODE.search(e)
-    if code and not (europe and code.group(1) in _AMBIGUOUS_CODES):
-        return {"us"}
-    out = set(europe)
+    us = bool(US_PLACES.search(e)) or bool(code and code.group(1) not in _AMBIGUOUS_CODES)
+    out = {c for rx, c in _COUNTRY_RX if rx.search(e)}
+    if us:
+        out.add("us")
+    else:
+        out |= {c for rx, c in _CITY_RX if rx.search(e)}
     if WIDE.search(e):
         out.add("wide")
     if CZECH.search(e):
@@ -533,8 +527,9 @@ def entry_regions(entry: str) -> set[str]:
     return out
 
 
-def _scope(job: Job, eu_txt: str | None, us_txt: str | None) -> tuple[str, set[str]]:
-    """Where the remote work may be done, from the location entries and the description's wording."""
+def _scope(job: Job, eu_txt: str | None, us_txt: str | None) -> tuple[str, set[str], str]:
+    """Where the remote work may be done, from the location entries and the description's wording. Returns the
+    scope, the regions it rests on, and a note when the description and the location pull apart."""
     tagged = [(bool(REMOTE_LOC.search(e.lower())), entry_regions(e)) for e in split_locations(job.locations)]
     everything = set().union(*(r for _, r in tagged))
     with_region = [r for is_remote, r in tagged if is_remote and r]
@@ -549,10 +544,18 @@ def _scope(job: Job, eu_txt: str | None, us_txt: str | None) -> tuple[str, set[s
         regions = set() if everything - {"us", "elsewhere"} else set(everything)
     else:                                    # remote known from the description only
         regions = set(everything)
+    verify = ""
     if eu_txt:
-        regions.add("wide")
+        if regions & {"wide", "cz"}:
+            pass                             # the location already says so
+        elif regions & {"us", "elsewhere"}:  # the location says otherwise: keep it, flag it
+            verify = "the description mentions Europe but the location is elsewhere; check the posting"
+        else:
+            regions.add("wide")
     countries = regions - {"wide", "cz", "us", "elsewhere"}
-    if us_txt:
+    if us_txt and regions & {"wide", "cz"}:  # often boilerplate for US applicants: never hide such a role
+        scope, verify = "europe-wide", "US-only wording in the description; check the posting"
+    elif us_txt:
         scope = "us"
     elif regions & {"wide", "cz"}:
         scope = "europe-wide"
@@ -566,7 +569,7 @@ def _scope(job: Job, eu_txt: str | None, us_txt: str | None) -> tuple[str, set[s
         scope = "elsewhere"
     else:
         scope = "none"
-    return scope, regions
+    return scope, regions, verify
 
 
 def classify(job: Job) -> Job:
@@ -585,7 +588,7 @@ def classify(job: Job) -> Job:
         remote = True; r.append(f"description says '{h}'")
     remote_weak_only = not remote and job.remote_weak and not office
 
-    eu_txt, us_txt = _hit(EUROPE_TXT, text), _hit(US_ONLY_TXT, text)
+    eu_txt, us_txt = _hit(EUROPE_TXT, text), _hit(US_ONLY_TXT, job.text)
     if eu_txt: r.append(f"description mentions '{eu_txt}'")
     elif (hint := _hit(EUROPE_HINT, text)): r.append(f"description hints at Europe ('{hint}', not counted)")
     if us_txt: r.append(f"description has US-only wording '{us_txt}'")
@@ -595,7 +598,7 @@ def classify(job: Job) -> Job:
         r.append("only Ashby's remote flag says remote, and the location is an office")
         job.verdict = "flag-only"
     elif remote:
-        job.scope, regions = _scope(job, eu_txt, us_txt)
+        job.scope, regions, job.verify = _scope(job, eu_txt, us_txt)
         r.append(f"scope: {job.scope}" + (f" ({', '.join(sorted(regions))})" if regions else ""))
         job.verdict = SCOPE_VERDICT[job.scope]
     elif any(entry_regions(e) - {"us", "elsewhere"} for e in split_locations(job.locations)):
@@ -642,14 +645,15 @@ the posting supports an answer, answer "unclear" and quote the closest sentence 
 
 
 def make_client():
-    """An Anthropic client when a key is set and the package is installed; None otherwise (rules decide alone)."""
+    """An Anthropic client when a key is set and the package is installed; None otherwise (rules decide alone).
+    Short timeout and one retry: a stalled API must not hold up the daily run."""
     if not os.environ.get("ANTHROPIC_API_KEY"):
         return None
     try:
         import anthropic
-    except ImportError:
+        return anthropic.Anthropic(timeout=30.0, max_retries=1)
+    except Exception:
         return None
-    return anthropic.Anthropic()
 
 
 def ask_model(job: Job, client) -> dict | None:
@@ -699,7 +703,9 @@ def apply_reading(job: Job, reading: dict | None) -> Job:
     if not reading or not quote_found(reading.get("quote", ""), job):
         return job
     job.reading = reading
-    answer = reading["czechia"] if reading["remote"] else "no"
+    answer = reading["czechia"]
+    if not reading["remote"] and answer != "no":   # "not remote" against rules that found it remote: don't hide on that
+        answer = "unclear"
     job.reasons = job.reasons + [f"model: {answer}, {reading['where']}, {reading['employment'].replace('_', ' ')}: "
                                  f"\"{reading['quote']}\""]
     disagree, unsure = "rules and model disagree; check the posting", "model could not tell; check the posting"
@@ -720,13 +726,17 @@ def apply_reading(job: Job, reading: dict | None) -> Job:
 
 
 class Reader:
-    """Reads roles with the model during a run: new roles only, once each (answers are kept in the state file),
-    at most `cap` calls. Without a client, or when a call fails, the rule verdict stands."""
+    """Reads roles with the model during a run: new roles only, once each (answers are kept in the state file).
+    At most `cap` calls per run, counting failed ones; after MAX_STREAK failures in a row it stops asking for the
+    rest of the run, and after MAX_FAILED failed attempts it gives up on a role. Without a client, or when a call
+    fails, the rule verdict stands."""
+    MAX_STREAK = 3
+    MAX_FAILED = 3
 
     def __init__(self, state: dict, client, cap: int, today: date):
         self.readings = state.setdefault("readings", {})
         self.client, self.cap, self.today = client, cap, today
-        self.read = 0
+        self.read = self.calls = self.streak = 0
         self._unread: set[str] = set()
 
     @property
@@ -737,17 +747,23 @@ class Reader:
         if job.verdict not in READ_VERDICTS:
             return job
         cached = self.readings.get(job.key)
-        if cached:
-            return apply_reading(job, {k: v for k, v in cached.items() if k != "date"})
-        if not new or not job.text.strip() or job.key in self._unread:
+        cached = cached if isinstance(cached, dict) else {}
+        if set(READ_SCHEMA["required"]) <= set(cached):
+            return apply_reading(job, {k: cached[k] for k in READ_SCHEMA["required"]})
+        failed = cached.get("failed", 0) if isinstance(cached.get("failed", 0), int) else 0
+        if not new or not job.text.strip() or job.key in self._unread or failed >= self.MAX_FAILED:
             return job
-        if self.client is None or self.read >= self.cap:
+        if self.client is None or self.calls >= self.cap or self.streak >= self.MAX_STREAK:
             self._unread.add(job.key)
             return job
+        self.calls += 1
         answer = ask_model(job, self.client)
         if answer is None:
+            self.streak += 1
+            self.readings[job.key] = {"failed": failed + 1, "date": self.today.isoformat()}
             self._unread.add(job.key)
             return job
+        self.streak = 0
         self.read += 1
         self.readings[job.key] = {**answer, "date": self.today.isoformat()}
         return apply_reading(job, answer)
@@ -1546,8 +1562,10 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     # Model reading: new roles whose rule verdict is worth a second opinion are read once (see Reader). Roles in
     # a language that is filtered out are never sent.
     model_cfg = cfg.get("model", {})
+    no_package = False
     if client is None and model_cfg.get("enabled", True):
         client = make_client()
+        no_package = client is None and bool(os.environ.get("ANTHROPIC_API_KEY"))
     reader = Reader(state, client, int(model_cfg.get("max_reads", 200)), today)
 
     def judge(j: Job) -> Job:
@@ -1564,6 +1582,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
 
     matches = [judge(j) for j in title_hits if id(j) not in student_ids]
     flag_only = sum(1 for j in matches if j.verdict == "flag-only") if "flag-only" not in wanted else 0
+    not_open = sum(1 for j in matches if j.verdict == "not-open") if "not-open" not in wanted else 0
     matches = [j for j in matches if j.verdict in wanted and (not languages or language_ok(j, languages))]
     new = [j for j in matches if is_new(j)]
     mark_seen(matches)
@@ -1574,6 +1593,8 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     strict = {id(j) for j in title_hits} | student_ids
     broad_matches = [judge(j) for j in by_url.values()
                      if broad_include and id(j) not in strict and title_matches(j.title, broad_include, exclude)]
+    if "not-open" not in wanted:
+        not_open += sum(1 for j in broad_matches if j.verdict == "not-open")
     broad_matches = [j for j in broad_matches if j.verdict in wanted and (not languages or language_ok(j, languages))]
     for j in broad_matches:
         j.bio = bio_connection(j, bio_hints) if bio_hints else []
@@ -1608,6 +1629,14 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         discovery_line = (discovery_line + " " if discovery_line else "") + f"Model read {_n(reader.read, 'role')}." + (
             f" {reader.unread} were not read (a failed call or the per-run limit); they keep their rule-based "
             f"sorting." if reader.unread else "")
+    if not_open:
+        discovery_line = (discovery_line + " " if discovery_line else "") + (
+            f"{_n(not_open, 'role')} read as not open to Czechia {'is' if not_open == 1 else 'are'} hidden. "
+            f"Add \"not-open\" to verdicts to see {'it' if not_open == 1 else 'them'}.")
+    if no_package:
+        discovery_line = (discovery_line + " " if discovery_line else "") + (
+            "ANTHROPIC_API_KEY is set but the anthropic package could not be loaded, so roles were sorted by "
+            "rules alone (`pip install anthropic`).")
     if flag_only:
         discovery_line = (discovery_line + " " if discovery_line else "") + (
             f"{flag_only} matching roles are hidden: only Ashby's remote flag backs them and they have an office "

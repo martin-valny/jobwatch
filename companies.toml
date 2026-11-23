@@ -50,6 +50,7 @@ bio_hints = [
 #   us-remote         US or Canada, or US-only wording (hidden by default)
 #   elsewhere-remote  another named region, e.g. "Remote - India" (hidden by default)
 #   europe-onsite     European office, not flagged remote (hidden by default)
+#   not-open          read by the model as not open to Czechia (hidden by default; the report counts them)
 #   flag-only         only Ashby's isRemote flag says remote, and the location is an office (hidden by default:
 #                     that flag also comes with hybrid and office roles)
 verdicts = ["europe-remote", "europe-partial", "remote-unclear"]
