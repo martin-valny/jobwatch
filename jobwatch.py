@@ -1460,9 +1460,16 @@ def explain_unresolved(companies: list[dict], state: dict, fetch=fetch_text) -> 
         return list(zip((c["name"] for c in todo), ex.map(reason, todo)))
 
 
-def resolve_from_website(name: str, website: str, fetch=fetch_text) -> dict | None:
+def resolve_from_website(name: str, website: str, fetch=fetch_text, post=None) -> dict | None:
     """First job-board link on the website that is a real board."""
     for ats, slug in find_boards_on_website(website, fetch):
+        if ats == "workday":                # no list to load: a search with no words checks the site answers
+            try:
+                jobs = fetch_workday(name, slug, [""], post, max_pages=1)
+            except Exception:
+                continue
+            return {"ats": ats, "slug": slug, "n_jobs": len(jobs), "sample": [j.title for j in jobs[:3]],
+                    "confident": True, "exact": True, "via": "website"}
         try:
             data = load_board(ats, slug, fetch)
         except Exception:
@@ -1866,29 +1873,43 @@ def plan_discovered(boards: dict[str, dict], budgets: dict[str, int],
     return todo, skipped
 
 
+def throttle_key(ats: str, slug: str) -> str:
+    """What a 429 stops: the whole system, except where each company has its own host (Workday tenants, Teamtailor
+    sites on their own domain), where only that host is stopped."""
+    if ats == "workday":
+        return slug.split("/", 1)[0].lower()
+    if ats == "teamtailor" and "." in slug:
+        return slug.lower()
+    return ats
+
+
 def collect(boards, fetch=fetch_text, workers: int = 16, intervals: dict[str, float] | None = None,
-            read: list | None = None, post=None, keywords: list[str] | None = None):
+            read: list | None = None, post=None, keywords: list[str] | None = None,
+            throttled: set[str] | None = None, cut_boards: list | None = None):
     """Fetch boards in parallel. Returns jobs, [(board, exception)] failures, and per system the number of boards
     not read because the system throttled (HTTP 429) during the run, the board that got the 429 included. A
     throttled system is not asked again in the same run. Systems in `intervals` are read one board at a time,
     `interval` seconds apart, on their own thread, so they don't hold up the others; at most `workers` requests
-    run at once. Boards read successfully are appended to `read` when it is given."""
+    run at once. Boards read successfully are appended to `read`, and boards not read because of a 429 to
+    `cut_boards`, when given. `throttled` collects the throttle keys (see throttle_key) that answered 429, so the
+    caller can avoid them for the rest of the run."""
     intervals = {a: float(v) for a, v in (intervals or {}).items() if float(v) > 0}
-    throttled: set[str] = set()
+    throttled = set() if throttled is None else throttled
     lock = threading.Lock()
     results: dict[int, tuple[list[Job], Exception | None, bool]] = {}
 
     def one(i, b):
         name, ats, slug = b
+        key = throttle_key(ats, slug)
         with lock:
-            if ats in throttled:
+            if key in throttled:
                 results[i] = ([], None, True)
                 return
         try:
             results[i] = (fetch_board(name, ats, slug, fetch, post, keywords), None, False)
         except Throttled:
             with lock:
-                throttled.add(ats)
+                throttled.add(key)
             results[i] = ([], None, True)
         except Exception as e:  # keep going if one board is down
             results[i] = ([], e, False)
@@ -1896,7 +1917,7 @@ def collect(boards, fetch=fetch_text, workers: int = 16, intervals: dict[str, fl
     def paced(items, interval):
         last = None
         for i, b in items:
-            if b[1] in throttled:
+            if throttle_key(b[1], b[2]) in throttled:
                 one(i, b)
                 continue
             if last is not None:
@@ -1922,6 +1943,8 @@ def collect(boards, fetch=fetch_text, workers: int = 16, intervals: dict[str, fl
         jobs += js
         if was_cut:
             cut[b[1]] = cut.get(b[1], 0) + 1
+            if cut_boards is not None:
+                cut_boards.append(b)
         elif err is not None:
             failures.append((b, err))
         elif read is not None:
@@ -2034,8 +2057,10 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     wd_keywords = wd_cfg.get("keywords") or vc_cfg.get("keywords", ["computational biology", "bioinformatics"])
 
     read_ok: list = []
+    throttled: set[str] = set()
+    cut_boards: list = []
     jobs, failures, cut = collect(boards + learned + discovered, fetch, workers, intervals, read_ok,
-                                  post=post, keywords=wd_keywords)
+                                  post=post, keywords=wd_keywords, throttled=throttled, cut_boards=cut_boards)
 
     # Investor portfolio boards: keyword searches, run alongside the job boards.
     vc_boards = cfg.get("vc_board", []) if vc_cfg.get("enabled", True) else []
@@ -2089,12 +2114,22 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
                           f"{len(disc_failures) - gone} failed temporarily.")
         if outage:
             discovery_line += " Most failed, so this looks like a network problem; nothing was pruned."
-    for a in sorted(set(waiting) | set(cut)):
+    disc_cut: dict[str, int] = {}
+    for _, a, s_ in cut_boards:
+        if (a, s_) in disc_set:
+            disc_cut[a] = disc_cut.get(a, 0) + 1
+    for a in sorted(set(waiting) | set(disc_cut)):
         line = (f"{system_name(a)}: {disc_read.get(a, 0)} of {disc_total.get(a, 0)} discovered boards read this run "
                 f"(the rest are due on later runs)")
-        if a in cut:
-            line += f"; it answered HTTP 429 (too many requests), so {cut[a]} boards were not asked again this run"
+        if a in disc_cut:
+            line += (f"; it answered HTTP 429 (too many requests), so {disc_cut[a]} were not asked again "
+                     f"this run")
         discovery_line += ("\n\n" if discovery_line else "") + line + "."
+    # Companies picked by hand (or learned) are named when a 429 kept them from being checked.
+    skipped_named = sorted({n for n, a, s_ in cut_boards if (a, s_) not in disc_set})
+    if skipped_named:
+        notes.append(f"Not checked this run because their job system answered HTTP 429 (too many requests); they "
+                     f"are checked again next run: {', '.join(skipped_named)}.")
 
     # The same job can arrive from a company's board and an investor board: keep one, preferring the former.
     by_url: dict[str, Job] = {}
@@ -2159,9 +2194,14 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
             continue
         if not (title_matches(j.title, include + broad_include, exclude) or any(r.search(j.title) for r in stu_titles)):
             continue
+        key = throttle_key(j.ats, j.slug)
+        if key in throttled:
+            continue                        # this site answered 429 already: not asked again this run
         detail_budget -= 1
         try:
             fill_workday(j, fetch)
+        except Throttled:
+            throttled.add(key)
         except Exception:
             pass
 

@@ -1791,3 +1791,48 @@ def test_unresolved_careers_page_without_a_known_system_and_the_cli(monkeypatch,
     assert jw.main(["unresolved", "--config", str(cfg), "--state", str(tmp_path / "none.json")]) == 0
     out = capsys.readouterr().out
     assert "careers page has no known job system: 1" in out and "F" in out
+
+
+def test_a_workday_link_on_a_website_resolves():
+    page = '<a href="https://roche.wd3.myworkdayjobs.com/en-US/roche-ext">Careers</a>'
+    post = lambda url, body: json.dumps(WORKDAY_LIST)
+    found = jw.resolve_from_website("Roche", "https://roche.example", lambda url: page, post=post)
+    assert found and (found["ats"], found["slug"]) == ("workday", ROCHE) and found["n_jobs"] == 2
+
+
+def test_workday_details_stop_at_the_first_429(tmp_path: Path):
+    listing = {"total": 3, "jobPostings": [
+        {"title": f"Computational Biologist {i}", "externalPath": f"/job/Basel/CB_{i}", "locationsText": "Basel"}
+        for i in range(3)]}
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["computational biolog"]\n[workday]\nkeywords = ["biology"]\n'
+                   f'[[company]]\nname = "Roche"\nats = "workday"\nslug = "{ROCHE}"\n')
+    gets = []
+    def fetch(url):
+        gets.append(url); raise jw.Throttled("HTTP 429")
+    report, _ = jw.run(cfg, tmp_path / "s.json", None, True, fetch, today=date(2026, 11, 23),
+                       post=lambda url, body: json.dumps(listing))
+    assert len(gets) == 1                                                       # three matching roles, one request
+
+
+def test_named_boards_cut_by_a_429_are_named_in_the_report(tmp_path: Path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["scientist"]\n'
+                   '[[company]]\nname = "Acme"\nats = "workable"\nslug = "acme"\n'
+                   '[[company]]\nname = "Beta"\nats = "workable"\nslug = "beta"\n')
+    def fetch(url):
+        raise jw.Throttled("HTTP 429")
+    report, _ = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
+    assert "Acme" in report and "Beta" in report and "HTTP 429" in report
+    assert "discovered boards read" not in report
+
+
+def test_one_workday_host_throttling_does_not_stop_the_others():
+    other = "gsk.wd5.myworkdayjobs.com/gsk/GSKCareers"
+    def post(url, body):
+        if "roche" in url:
+            raise jw.Throttled("HTTP 429")
+        return json.dumps(WORKDAY_LIST)
+    boards = [("Roche", "workday", ROCHE), ("GSK", "workday", other)]
+    jobs, failures, cut = jw.collect(boards, lambda u: None, workers=1, post=post, keywords=["biology"])
+    assert cut == {"workday": 1} and len(jobs) == 2 and failures == []
