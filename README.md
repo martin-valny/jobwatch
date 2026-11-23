@@ -132,7 +132,7 @@ jobwatch then places the role by those places, using the same place tables as th
 
 On a test of 78 real roles with hand-checked answers, rules plus model found all 12 roles open to Czechia. The
 model's answer changes between readings on a few ambiguous postings, so treat a `verify:` line as a prompt to
-open the posting.
+open the posting. The labelled roles and the script that scores against them are in [`eval/`](eval/README.md).
 
 To turn it on, create an Anthropic API key and add it as the repository secret `ANTHROPIC_API_KEY` (Settings →
 Secrets and variables → Actions). Locally: `pip install anthropic` and set `ANTHROPIC_API_KEY`. Without a key, or
