@@ -132,9 +132,10 @@ jobwatch then places the role by those places, using the same place tables as th
 - A quote that is not in the posting discards the reading; the rules decide.
 - A role the rules put in the top group is never moved down by the model. If the model disagrees, the role gets a
   `verify:` line. A role the model moves into the top group on an inference also gets one.
-- Answers are saved in `.jobwatch/state.json`, so a role is read once. At most `max_reads` calls are made per run,
-  failed ones included; after three failures in a row the run stops asking, and after three failed attempts a
-  role is left to the rules. The report says how many roles were not read.
+- Answers are saved in `.jobwatch/state.json`, so a role is read once. An answer (and a form lookup) is dropped
+  60 days after its role was last seen, so the file does not grow without limit.
+- At most `max_reads` calls are made per run, failed ones included; after three failures in a row the run stops
+  asking, and after three failed attempts a role is left to the rules. The report says how many roles were not read.
 - Postings without a description (SmartRecruiters) are not read.
 
 On a test of 78 real roles with hand-checked answers, rules plus model found all 12 roles open to Czechia. The

@@ -28,7 +28,7 @@ jobs:
         continue-on-error: true
 
       - name: Install the model client (optional)
-        run: pip install anthropic
+        run: pip install "anthropic>=2,<3"
         continue-on-error: true   # without it the run sorts by rules alone
 
       - name: Run jobwatch

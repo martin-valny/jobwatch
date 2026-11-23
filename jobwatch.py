@@ -1027,6 +1027,8 @@ class Reader:
             return job
         cached = self.readings.get(job.key)
         cached = cached if isinstance(cached, dict) else {}
+        if cached:
+            cached["last"] = self.today.isoformat()       # still on its board: keep the entry (see prune_state)
         if set(READ_SCHEMA["required"]) <= set(cached):
             return apply_reading(job, {k: cached[k] for k in READ_SCHEMA["required"]})
         failed = cached.get("failed", 0) if isinstance(cached.get("failed", 0), int) else 0
@@ -1180,6 +1182,25 @@ def load_state(path: Path) -> dict:
     s.setdefault("readings", {})
     s.setdefault("forms", {})
     return s
+
+
+def prune_state(state: dict, today: date, days: int = 60) -> int:
+    """Drop saved model readings and form lookups not used for `days` days (the role has left its board), and
+    return how many. An entry's age is its `last` use, or its `date` when it has never been used since."""
+    dropped = 0
+    for section in ("readings", "forms"):
+        entries = state.get(section)
+        if not isinstance(entries, dict):
+            continue
+        for key, entry in list(entries.items()):
+            try:
+                used = date.fromisoformat(entry.get("last") or entry["date"])
+            except (AttributeError, KeyError, TypeError, ValueError):
+                used = None                                # unreadable: drop it; the role is read again if needed
+            if used is None or (today - used).days > days:
+                del entries[key]
+                dropped += 1
+    return dropped
 
 
 def save_state(path: Path, state: dict) -> None:
@@ -1865,6 +1886,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         cached = forms.get(j.key)
         if isinstance(cached, dict) and isinstance(cached.get("choices"), list):
             choices = cached["choices"]
+            cached["last"] = today.isoformat()
         else:
             if form_stats["calls"] >= int(forms_cfg.get("max_fetches", 300)) or form_stats["streak"] >= 3:
                 return
@@ -1939,6 +1961,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         mark_seen(matches)
         mark_seen(broad_shown)
         mark_seen(students_shown)
+    prune_state(state, today)
     save_state(state_path, state)
 
     shown = matches if show_all else new

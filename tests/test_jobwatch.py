@@ -1422,6 +1422,8 @@ def test_run_reads_the_form_of_an_unclear_role_once(tmp_path: Path):
     assert json.loads((tmp_path / "s.json").read_text())["forms"]["ashby:Proxima:p1"]["choices"][-1] == "EU Remote"
     jw.run(cfg, tmp_path / "s.json", None, True, fetch, today=date(2026, 11, 24), post=post)
     assert posts == ["p1"]                                                       # cached
+    saved = json.loads((tmp_path / "s.json").read_text())["forms"]["ashby:Proxima:p1"]
+    assert (saved["date"], saved["last"]) == ("2026-11-23", "2026-11-24")        # used again, so kept longer
 
 
 def test_form_choices_reach_the_model_and_count_as_quotable():
@@ -1528,3 +1530,16 @@ def test_check_model_reports_success_and_each_failure(monkeypatch):
 def test_ask_model_strict_raises_what_went_wrong():
     with pytest.raises(RuntimeError, match="max_tokens"):
         jw.ask_model(read_job(), FakeClient(answer=YES, stop="max_tokens"), strict=True)
+
+
+# --------------------------------------------------------------------------- state pruning
+
+def test_unused_readings_and_forms_are_dropped_after_60_days():
+    state = {"readings": {"a": {"date": "2026-01-01", "last": "2026-09-01"}, "b": {"date": "2026-01-01", "last": "2026-11-20"},
+                          "c": {"date": "2026-11-01"}, "d": {"failed": 3, "date": "2026-08-01"}},
+             "forms": {"a": {"choices": [], "date": "2026-08-01"}, "b": {"choices": ["EU Remote"], "date": "2026-08-01", "last": "2026-11-22"}}}
+    assert jw.prune_state(state, date(2026, 11, 23)) == 3
+    assert sorted(state["readings"]) == ["b", "c"] and sorted(state["forms"]) == ["b"]
+    reader = jw.Reader({"readings": {"ashby:Acme:1": {**YES, "date": "2026-01-01"}}}, None, cap=5, today=date(2026, 11, 23))
+    reader(read_job(), new=False)
+    assert reader.readings["ashby:Acme:1"]["last"] == "2026-11-23"

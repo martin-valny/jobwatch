@@ -5,7 +5,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-model = ["anthropic>=1"]
+model = ["anthropic>=2,<3"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
