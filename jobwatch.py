@@ -2220,7 +2220,8 @@ def render(jobs: list[Job], total: int, n_boards: int, notes, errors, show_all: 
 
 
 def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=fetch_text,
-        today: date | None = None, client=None, post=None) -> tuple[str, int]:
+        today: date | None = None, client=None, post=None, digest_out: Path | None = None,
+        public_out: Path | None = None) -> tuple[str, int]:
     today = today or date.today()
     cfg = tomllib.loads(config.read_text())
     set_home(cfg)
@@ -2542,6 +2543,17 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
                     broad_shown, broad_left, students_shown, students_left)
     if out:
         out.write_text(report)
+    if digest_out:
+        digest_out.write_text(render_digest(shown, today, students=students_shown, broad=broad_shown, notify=notify),
+                              encoding="utf-8")
+    if public_out:
+        pub = cfg.get("public_digest")
+        if pub is None:
+            print(f"No [public_digest] block in {config.name}; {public_out} was not written.")
+        else:
+            public_out.write_text(render_digest(shown, today, title=pub.get("title", "jobwatch"),
+                                                groups=list(pub.get("groups", ["europe-remote"])), public=True,
+                                                notify=notify), encoding="utf-8")
     return report, notify_count
 
 
@@ -2569,6 +2581,8 @@ def main(argv=None) -> int:
     r.add_argument("--state", type=Path, default=Path(".jobwatch/state.json"))
     r.add_argument("--out", type=Path, help="also write the Markdown report here")
     r.add_argument("--all", action="store_true", help="show all current matches, not only new ones")
+    r.add_argument("--digest", type=Path, help="also write the short digest (the issue body) here")
+    r.add_argument("--public-digest", type=Path, help="also write the public digest ([public_digest]) here")
     p = sub.add_parser("probe", help="detect which ATS/slug companies use")
     p.add_argument("names", nargs="+")
     d = sub.add_parser("discover", help="find job boards in Common Crawl and save them for `run`")
@@ -2643,7 +2657,7 @@ def main(argv=None) -> int:
             return 1
         return 0
 
-    report, n_new = run(a.config, a.state, a.out, a.all)
+    report, n_new = run(a.config, a.state, a.out, a.all, digest_out=a.digest, public_out=a.public_digest)
     print(report)
     if gh_out := os.environ.get("GITHUB_OUTPUT"):
         with open(gh_out, "a") as fh:

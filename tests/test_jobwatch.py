@@ -2060,3 +2060,26 @@ def test_digest_escapes_markdown_and_keeps_short_cuts():
     line = jw._digest_line(djob("ML [Senior] *new*", company="R_D | Co", locations=["Remote; " * 20]))[0]
     assert r"**[ML \[Senior\] \*new\*](" in line and r"R\_D \| Co" in line
     assert len(jw.cut_words("a" * 250)) == 200 and jw.cut_words("a" * 250).endswith("…")
+
+
+def test_run_writes_the_digest_and_the_public_digest(tmp_path: Path, capsys):
+    roles = [("e", "Remote, Europe"), ("u", "Remote"), ("g", "Remote, Germany"), ("s", "Remote - US")]
+    ashby = {"jobs": [{"id": i, "title": f"Computational Biologist {i}", "location": loc, "isListed": True,
+                       "jobUrl": f"https://jobs.ashbyhq.com/acme/{i}", "descriptionPlain": "Build pipelines."}
+                      for i, loc in roles]}
+    cfg = tmp_path / "c.toml"
+    base = ('[filters]\ninclude_titles = ["computational biolog"]\n'
+            '[[company]]\nname = "Acme"\nats = "ashby"\nslug = "acme"\n')
+    cfg.write_text(base + '[public_digest]\ntitle = "Remote AI-bio roles open to Europe"\ngroups = ["europe-remote"]\n')
+    fetch = fake_fetch({("ashby", "acme"): ashby})
+    report, n = jw.run(cfg, tmp_path / "s.json", tmp_path / "report.md", False, fetch, today=date(2026, 11, 24),
+                       digest_out=tmp_path / "digest.md", public_out=tmp_path / "public.md")
+    digest, public = (tmp_path / "digest.md").read_text(), (tmp_path / "public.md").read_text()
+    assert "why:" in report and "why" not in digest
+    assert digest.count("- **[") == 4 and public.count("- **[") == 1
+    assert public.startswith("# Remote AI-bio roles open to Europe, 2026-11-24")
+    cfg.write_text(base)                                                         # no [public_digest]: nothing written
+    jw.run(cfg, tmp_path / "s2.json", None, False, fetch, today=date(2026, 11, 24),
+           digest_out=tmp_path / "d2.md", public_out=tmp_path / "p2.md")
+    assert (tmp_path / "d2.md").exists() and not (tmp_path / "p2.md").exists()
+    assert "[public_digest]" in capsys.readouterr().out

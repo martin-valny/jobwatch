@@ -35,24 +35,26 @@ jobs:
         id: run
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # unset secret = empty = rules alone
-        run: python jobwatch.py run --out report.md
+        run: python jobwatch.py run --out report.md --digest digest.md --public-digest public.md
 
       - name: Open an issue with new roles
         if: steps.run.outputs.new_count != '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          head -c 60000 report.md > body.md
           gh issue create \
             --title "jobwatch: ${{ steps.run.outputs.new_count }} new roles ($(date +%F))" \
-            --body-file body.md
+            --body-file digest.md
 
-      - name: Upload full report
+      - name: Upload the report and the digests
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: jobwatch-report
-          path: report.md
+          path: |
+            report.md
+            digest.md
+            public.md
           if-no-files-found: ignore
           retention-days: 30
 

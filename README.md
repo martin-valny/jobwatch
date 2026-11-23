@@ -47,6 +47,34 @@ Python 3.11+, no dependencies (pytest only for tests).
 
 GitHub may pause scheduled workflows in repos without activity for a long stretch; the daily state commit normally keeps it alive, and the Actions tab lets you re-enable it.
 
+## Digest
+
+Each run can write two short versions of the report next to the full one:
+
+```bash
+python jobwatch.py run --out report.md --digest digest.md --public-digest public.md
+```
+
+- `digest.md` is the GitHub issue body: one or two lines per role, grouped like the report, with no "why" lines
+  (the evidence stays in `report.md`, attached to the workflow run). It stays under GitHub's limit for an issue:
+  past 60,000 characters it stops between roles and says how many were left out.
+- `public.md` is the same format with nothing personal in it: only the groups in `[public_digest] groups`, no fit
+  scores, no student or broader sections, and a plain `⚠ check` instead of any internal note. It is only written,
+  never posted; publishing it is a separate decision. Without a `[public_digest]` block it is not written.
+
+```markdown
+# jobwatch, 2026-11-24
+3 new roles in Europe-wide, unclear or several-country groups; 9 in all.
+
+## Remote, with a Europe signal
+- **[Computational Biologist](https://…)** · Proxima · anywhere · senior · EUR 90–110k · fit 8 ⚠ check
+  Builds single-cell analysis pipelines for a drug discovery team.
+- **[ML Scientist](https://…)** · Cradle · Europe
+
+## Remote, limited to one or two other countries
+- **[Data Scientist](https://…)** · Bluefish · Germany
+```
+
 ## Adding companies
 
 Edit `companies.toml`. The slug is in the careers URL:

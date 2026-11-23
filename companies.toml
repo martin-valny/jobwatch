@@ -148,6 +148,12 @@ recruitee = 1.25
 [workday]
 max_details = 60
 
+# A version of the digest with nothing personal in it, written to the file given by --public-digest.
+# It is only written, never posted anywhere: publishing it is a separate decision.
+[public_digest]
+title = "Remote AI-bio roles open to Europe"
+groups = ["europe-remote", "europe-partial"]
+
 # Extra company lists, loaded alongside the companies below (entries here win on
 # duplicates). companies_yc.toml is regenerated monthly by `import-yc`.
 [sources]
