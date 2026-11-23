@@ -1338,18 +1338,26 @@ def load_profile(cfg: dict) -> Profile | None:
         out = []
         for entry in p.get(key, []):
             try:
-                out.append(re.compile(entry, re.I))
+                rx = re.compile(entry, re.I)
             except re.error as e:
                 raise ValueError(f"[profile] {key} entry {entry!r} is not a valid pattern: {e}") from None
+            # "c++" compiles (a possessive quantifier since Python 3.11) but matches any "c"; "x*" matches nothing
+            # at all. Either would quietly score almost every role, so both stop the run.
+            if rx.search("") or re.search(r"(?<!\\)[+*?}]\+", entry):
+                hint = re.sub(r"([+*?])", r"\\\1", entry)
+                raise ValueError(f"[profile] {key} entry {entry!r} matches almost anything; "
+                                 f"escape special characters, e.g. {hint!r}")
+            out.append(rx)
         return out
 
     return Profile(compile_all("want"), compile_all("avoid"), {str(x) for x in p.get("levels", [])})
 
 
-def fit(job: Job, profile: Profile, strict: bool) -> tuple[int, list[str]]:
+def fit(job: Job, profile: Profile, strict: bool, levels: bool = True) -> tuple[int, list[str]]:
     """A plain, explainable score: +3 for a strict title match; +2 per wanted pattern in the title (at most +4) and
     +1 per wanted pattern found only in the text or skills (at most +3); +1 for a wanted level, -2 for a stated
-    level that isn't; -3 for an unwanted pattern in the title. Returns the score and the reasons, in that order."""
+    level that isn't (levels=False leaves the level out, as for student roles); -3 for an unwanted pattern in the
+    title. Returns the score and the reasons, in that order."""
     score, why = 0, []
     if strict:
         score += 3; why.append("title match")
@@ -1361,7 +1369,7 @@ def fit(job: Job, profile: Profile, strict: bool) -> tuple[int, list[str]]:
         elif m := rx.search(body):
             in_text += 1; why.append(m.group(0).lower())
     score += min(2 * in_title, 4) + min(in_text, 3)
-    if job.seniority:
+    if job.seniority and levels:
         if job.seniority in profile.levels:
             score += 1; why.append(job.seniority)
         else:
@@ -2137,10 +2145,12 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     set_home(cfg)
     profile = load_profile(cfg)          # checked first: a broken pattern stops the run before any request
 
-    def score(js, strict: bool):
+    def score(js, strict: bool | None, levels: bool = True):
+        """strict=None: strict when the title is on the strict list."""
         if profile:
             for j in js:
-                j.fit, j.fit_why = fit(j, profile, strict)
+                s = title_matches(j.title, include, exclude) if strict is None else strict
+                j.fit, j.fit_why = fit(j, profile, s, levels)
     f = cfg.get("filters", {})
     include, exclude = f.get("include_titles", []), f.get("exclude_titles", [])
     broad_include, broad_max = f.get("broad_titles", []), int(f.get("broad_max", 100))
@@ -2409,7 +2419,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         broad_shown, broad_left = broad_new[:broad_max], max(0, len(broad_new) - broad_max)
         broad_count = len(broad_shown)
 
-    score(students_all, strict=False)
+    score(students_all, strict=None, levels=False)   # junior levels are the point of this section
     students_new = sorted((j for j in students_all if is_new(j)), key=lambda j: j.posted or "", reverse=True)
     stu_max = int(stu.get("max", 50))
     if show_all:

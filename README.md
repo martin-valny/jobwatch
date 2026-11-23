@@ -133,7 +133,9 @@ role gets a `fit:` line with its score and the reasons. The score is plain arith
 | An `avoid` pattern in the title | −3 |
 
 Equal scores fall back to company, then title, so the order is the same from run to run. `want` and `avoid` are
-regular expressions, like the title lists; a pattern that doesn't compile stops the run at the start, naming it.
+regular expressions, like the title lists; a pattern that doesn't compile, or that would match almost anything
+(`c++` matches any "c" in Python; write `c\\+\\+`), stops the run at the start, naming it. Student roles are
+scored without the level term, since junior levels are what that section is for.
 Without a `[profile]` block, roles are listed by company and no `fit:` line is shown. The profile only orders
 roles; it never hides one. For broader matches, the per-run cap keeps bio-connected roles first, then the best fit.
 

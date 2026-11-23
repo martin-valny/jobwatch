@@ -1994,3 +1994,18 @@ def test_report_shows_level_salary_and_a_cut_summary():
     assert jw.cut_words("short", 200) == "short"
     plain = jw._verdict_groups([read_job(["Remote, Europe"])], "##")
     assert not any(l.startswith(("  - role:", "  - summary:")) for l in plain)
+
+
+def test_profile_patterns_that_match_almost_anything_fail_at_start():
+    with pytest.raises(ValueError, match=r"\[profile\] want entry 'c\+\+'.*c\\\\\+\\\\\+"):
+        jw.load_profile({"profile": {"want": ["c++"]}})           # possessive quantifier since Python 3.11: matches "c"
+    with pytest.raises(ValueError, match=r"\[profile\] avoid entry 'x\*'"):
+        jw.load_profile({"profile": {"avoid": ["x*"]}})           # matches the empty string
+    assert jw.load_profile({"profile": {"want": [r"c\+\+", "r&d"]}}).want[0].search("C++ developer")
+
+
+def test_student_roles_are_not_penalised_for_their_level(tmp_path: Path):
+    profile = jw.load_profile(PROFILE)
+    intern = jw.Job("c", "ashby", "1", "Single-cell Intern", ["Remote"], None, "u", "x"); intern.seniority = "intern"
+    assert jw.fit(intern, profile, strict=False, levels=False) == (2, ["single-cell"])
+    assert jw.fit(intern, profile, strict=False) == (0, ["single-cell", "level: intern"])
