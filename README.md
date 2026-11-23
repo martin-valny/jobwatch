@@ -36,7 +36,7 @@ Python 3.11+, no dependencies (pytest only for tests).
 
 1. Push this folder to a **private** GitHub repo.
 2. Actions tab → enable workflows → run "jobwatch" once by hand.
-3. It then runs daily at 06:00 UTC: refreshes discovered boards and the YC list if they're over 30 days old, searches the investor boards, checks every board, opens an issue when new roles appear, and commits `.jobwatch/` so it remembers what you've seen. The first run includes discovery, so expect it to take up to an hour or two.
+3. It then runs once a day at 04:17 UTC: refreshes discovered boards and the YC list if they're over 30 days old, searches the investor boards, checks every board, opens an issue when new roles appear, and commits `.jobwatch/` so it remembers what you've seen. The first run includes discovery, so expect it to take up to an hour or two.
 
 GitHub may pause scheduled workflows in repos without activity for a long stretch; the daily state commit normally keeps it alive, and the Actions tab lets you re-enable it.
 
