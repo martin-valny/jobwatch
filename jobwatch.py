@@ -894,6 +894,17 @@ def reading_scope(reading: dict) -> str:
     return _scope_of(regions)
 
 
+def _reading_where(reading: dict) -> str:
+    """A short "where" for the report, built from the places the model named (its own wording runs long)."""
+    kind, places = reading["where_kind"], [str(p) for p in reading.get("countries") or []][:10]
+    named = ", ".join(places)
+    if kind == "office_only":
+        return f"office in {named}" if named else "office"
+    if named:
+        return named
+    return {"europe_wide": "Europe", "worldwide": "anywhere", "us_canada": "US or Canada"}.get(kind, "")
+
+
 def apply_reading(job: Job, reading: dict | None) -> Job:
     """Place a role by the model's reading. A reading whose quote is not in the posting is ignored. A role the
     rules put in the top group is never moved down by the model, only flagged."""
@@ -902,13 +913,13 @@ def apply_reading(job: Job, reading: dict | None) -> Job:
     job.reading = reading
     scope = reading_scope(reading)
     verdict = "office-required" if scope == "office" else SCOPE_VERDICT[scope]
-    job.reasons = job.reasons + [f"model: {reading['where']} ({reading['basis']}), "
-                                 f"{reading['employment'].replace('_', ' ')}: \"{reading['quote']}\""]
+    how = "" if reading["employment"] == "unstated" else ", " + reading["employment"].replace("_", " ")
+    job.reasons = job.reasons + [f"model ({reading['basis']}{how}): \"{reading['quote']}\""]
     was = job.verdict
     if was == "europe-remote" and verdict != "europe-remote":
         job.verify = f"the model reads it as \"{VERDICTS[verdict].lower()}\"; check the posting"
         return job
-    job.verdict, job.where = verdict, reading["where"]
+    job.verdict, job.where = verdict, _reading_where(reading)
     if verdict == "europe-remote" and was == "country-remote":
         job.verify = "rules and model disagree; check the posting"
     elif verdict == "europe-remote" and reading["basis"] == "implied":

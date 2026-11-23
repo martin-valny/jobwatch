@@ -1081,7 +1081,15 @@ def test_reading_places_a_role_by_where_it_may_be_done():
     assert after(["Remote"], {**YES, "quote": "Invented sentence."}) == ("remote-unclear", False)
     assert after(["Remote"], None) == ("remote-unclear", False)
     j = jw.apply_reading(read_job(), YES)
-    assert j.reading == YES and any("employer of record" in r for r in j.reasons) and j.where == "any EU country"
+    assert j.reading == YES and j.where == "Europe"
+    assert j.reasons[-1] == 'model (stated, employer of record): "You can work from any EU country through our employer of record."'
+    # the "where" line is built from the places the model named, so it stays short
+    w = lambda r: jw.apply_reading(read_job(), r).where
+    assert w(reading("listed_countries", ["UK", "Spain", "Germany"], where="a very long sentence " * 9)) == "UK, Spain, Germany"
+    assert w(reading("worldwide")) == "anywhere" and w(reading("unstated")) == "" and w(reading("us_canada")) == "US or Canada"
+    assert w(reading("office_only", ["London", "Toronto"])) == "office in London, Toronto"
+    assert w(reading("europe_wide", ["EMEA"])) == "EMEA"
+    assert jw.apply_reading(read_job(), reading("unstated")).reasons[-1] == 'model (stated): "We are remote-first."'
 
 
 def test_rules_alone_also_say_where():
@@ -1155,11 +1163,11 @@ def test_run_reads_new_matches_and_reports_the_evidence(tmp_path: Path):
     report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23), client=client)
     top = report.split("## Remote, with a Europe signal")[1].split("\n## ")[0]
     assert n == 2 and "Bioinformatics Scientist" in top and "Computational Biologist" in top
-    assert "model: any EU country" in report and report.count("verify:") == 1 and "Model read 2 roles" in report
+    assert "model (stated, employer of record)" in report and report.count("verify:") == 1 and "Model read 2 roles" in report
     assert json.loads((tmp_path / "s.json").read_text())["readings"]["ashby:Acme:r1"]["where_kind"] == "europe_wide"
     report2, _ = jw.run(cfg, tmp_path / "s.json", None, True, fetch, today=date(2026, 11, 24), client=client)
     assert len(client.messages.calls) == 2                                      # nothing is read twice
-    assert "Computational Biologist" in report2 and "model: any EU country" in report2   # cached readings still apply
+    assert "Computational Biologist" in report2 and "model (stated, employer of record)" in report2   # cached readings still apply
 
 
 def test_run_without_a_client_reports_rules_only(tmp_path: Path):
