@@ -1,6 +1,6 @@
 # jobwatch
 
-Polls the public job-board APIs of Ashby, Greenhouse (US and EU), Lever, SmartRecruiters, Workable, Recruitee and Personio, and the career-site search of Workday (free, no keys), keeps roles whose titles match your keywords, and sorts them by how likely they are to be open to remote work from Europe. New roles since the last run land in a Markdown report, and on GitHub as an issue (which emails you).
+Polls the public job-board APIs of Ashby, Greenhouse (US and EU), Lever, SmartRecruiters, Workable, Recruitee, Personio and Teamtailor, and the career-site search of Workday (free, no keys), keeps roles whose titles match your keywords, and sorts them by how likely they are to be open to remote work from Europe. New roles since the last run land in a Markdown report, and on GitHub as an issue (which emails you).
 
 ## Where the companies come from
 
@@ -58,9 +58,10 @@ Edit `companies.toml`. The slug is in the careers URL:
 | `workable` | `apply.workable.com/<slug>` |
 | `recruitee` | `<slug>.recruitee.com` |
 | `personio` / `personio_com` | `<slug>.jobs.personio.de` / `<slug>.jobs.personio.com` |
+| `teamtailor` | `<slug>.teamtailor.com`, or a company's own careers domain (`careers.example.com`) as the slug when it serves `/jobs.json` |
 | `workday` | `<host>/<site>`, e.g. `roche.wd3.myworkdayjobs.com/roche-ext`: the slug is `<host>/<tenant>/<site>`, where the tenant is the host's first label (`roche.wd3.myworkdayjobs.com/roche/roche-ext`) |
 
-Easiest is to add `website = "https://..."` and let the first run find the board; with only a name it has to guess. Either way it's reported under "Board detection" with sample titles: check they're really that company, then pin `ats` and `slug`. Careers pages that load jobs purely with JavaScript may not contain the link, in which case it falls back to guessing. iCIMS, Taleo, Teamtailor and custom careers pages aren't covered.
+Easiest is to add `website = "https://..."` and let the first run find the board; with only a name it has to guess. Either way it's reported under "Board detection" with sample titles: check they're really that company, then pin `ats` and `slug`. Careers pages that load jobs purely with JavaScript may not contain the link, in which case it falls back to guessing. iCIMS, Taleo and custom careers pages aren't covered. Teamtailor sites are found only through the company website, never guessed from the name, since every Teamtailor name answers.
 
 Quirks handled: SmartRecruiters' list API has no descriptions (location and remote flag only) and answers even for unknown companies, so the auto-detect never trusts an empty SmartRecruiters board; Workable's widget repeats multi-location jobs, which are merged; Personio serves XML.
 

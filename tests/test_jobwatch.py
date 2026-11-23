@@ -1711,3 +1711,52 @@ def test_run_reads_workday_details_for_matching_new_roles_only(tmp_path: Path):
     assert gets == ["https://roche.wd3.myworkdayjobs.com/wday/cxs/roche/roche-ext/job/Basel/Computational-Biologist_X_1"]
     jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 24), post=post)
     assert len(gets) == 1                                                       # seen: no second detail request
+
+
+# --------------------------------------------------------------------------- Teamtailor
+
+TEAMTAILOR = {"version": "https://jsonfeed.org/version/1.1", "items": [
+    {"id": "fb8c-1", "title": "Bioinformatics Scientist", "url": "https://acme.teamtailor.com/jobs/101-bioinformatics-scientist",
+     "date_published": "2026-11-16T10:25:07+01:00", "content_html": "<p>Join our <b>genomics</b> team.</p>",
+     "_jobposting": {"@type": "JobPosting", "title": "Bioinformatics Scientist",
+                     "identifier": {"@type": "PropertyValue", "name": "Acme", "value": "101"},
+                     "jobLocation": [{"@type": "Place", "address": {"addressLocality": "Stockholm", "addressCountry": "SE"}}],
+                     "jobLocationType": "TELECOMMUTE", "applicantLocationRequirements": [{"@type": "Country", "name": "Europe"}]}},
+    {"id": "fb8c-2", "title": "Lab Technician", "url": "https://acme.teamtailor.com/jobs/102-lab-technician",
+     "date_published": "2026-11-10T09:00:00+01:00", "content_html": "<p>In our lab.</p>",
+     "_jobposting": {"@type": "JobPosting", "title": "Lab Technician",
+                     "jobLocation": [{"@type": "Place", "address": {"addressLocality": "Uppsala", "addressCountry": "SE"}}]}},
+]}
+
+
+def test_teamtailor_feed():
+    jobs = jw.parse_teamtailor("Acme", TEAMTAILOR, "teamtailor", "acme")
+    a, b = jobs
+    assert a.id and a.url.startswith("https://") and a.posted == "2026-11-16" and "<" not in a.text
+    assert a.remote_flag is True and "Europe" in a.locations and jw.classify(a).verdict == "europe-remote"
+    assert b.remote_flag is None and jw.classify(b).verdict in ("europe-onsite", "other")
+    assert jw.ENDPOINTS["teamtailor"].format(slug="acme") == "https://acme.teamtailor.com/jobs.json"
+    assert jw.board_url("teamtailor", "careers.example.com") == "https://careers.example.com/jobs.json"
+
+
+def test_teamtailor_board_is_read_and_found_on_websites():
+    seen = []
+    def fetch(url):
+        seen.append(url); return json.dumps(TEAMTAILOR)
+    assert len(jw.fetch_board("Acme", "teamtailor", "careers.example.com", fetch)) == 2
+    assert seen == ["https://careers.example.com/jobs.json"]
+    assert ("teamtailor", "acme") in jw.scan_html('<a href="https://acme.teamtailor.com/jobs">Jobs</a>')
+
+
+def test_teamtailor_feed_is_a_board_and_odd_locations_are_skipped():
+    assert jw.is_board("teamtailor", TEAMTAILOR) and not jw.is_board("teamtailor", {"html": "x"})
+    odd = {"items": [{"id": "1", "title": "t", "url": "u", "_jobposting": {"jobLocation": ["Remote", None]}}]}
+    assert jw.parse_teamtailor("Acme", odd, "teamtailor", "acme")[0].locations == []
+
+
+def test_probe_never_guesses_teamtailor_by_name():
+    seen = []
+    def fetch(url):
+        seen.append(url); return None
+    jw.probe("Acme Bio", fetch)
+    assert seen and not any("teamtailor" in u for u in seen)

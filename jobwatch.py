@@ -81,8 +81,11 @@ ENDPOINTS = {
     "recruitee": "https://{slug}.recruitee.com/api/offers/",
     "personio": "https://{slug}.jobs.personio.de/xml?language=en",
     "personio_com": "https://{slug}.jobs.personio.com/xml?language=en",
+    "teamtailor": "https://{slug}.teamtailor.com/jobs.json",  # a slug with a dot is a host of its own: see board_url
 }
 XML_ATS = {"personio", "personio_com"}
+# Found only through a company's website, never by guessing from its name: any Teamtailor name answers.
+NOT_GUESSED = {"teamtailor"}
 # These answer 200 with an empty list even for slugs that don't exist, so an
 # empty board there proves nothing during probing.
 EMPTY_IS_MEANINGLESS = {"smartrecruiters"}
@@ -136,10 +139,18 @@ def decode(ats: str, body: str | None):
         return None  # e.g. an HTML page served for an unknown subdomain
 
 
+def board_url(ats: str, slug: str) -> str:
+    """The address of a board. Teamtailor career sites can live on the company's own domain, so a Teamtailor slug
+    with a dot in it ("careers.example.com") is the host itself."""
+    if ats == "teamtailor" and "." in slug:
+        return f"https://{slug}/jobs.json"
+    return ENDPOINTS[ats].format(slug=slug)
+
+
 def load_board(ats: str, slug: str, fetch=fetch_text):
     """Fetch and decode one company's board (following SmartRecruiters paging)."""
     if ats != "smartrecruiters":
-        return decode(ats, fetch(ENDPOINTS[ats].format(slug=slug)))
+        return decode(ats, fetch(board_url(ats, slug)))
     content, offset = [], 0
     for _ in range(MAX_PAGES):
         page = decode(ats, fetch(ENDPOINTS[ats].format(slug=slug, offset=offset)))
@@ -298,10 +309,30 @@ def parse_personio(company: str, root, ats: str, slug: str) -> list[Job]:
     return jobs
 
 
+def parse_teamtailor(company: str, data, ats: str, slug: str) -> list[Job]:
+    """A Teamtailor jobs.json feed (JSON Feed); each item carries a schema.org JobPosting."""
+    out = []
+    for it in (data.get("items") or []) if isinstance(data, dict) else []:
+        jp = it.get("_jobposting") if isinstance(it.get("_jobposting"), dict) else {}
+        places = []
+        for loc in jp.get("jobLocation") or []:
+            a = (loc.get("address") or {}) if isinstance(loc, dict) else {}
+            if isinstance(a, dict) and (place := _place(a.get("addressLocality"), country_name(a.get("addressCountry")))):
+                places.append(place)
+        places += [str(r.get("name")) for r in jp.get("applicantLocationRequirements") or []
+                   if isinstance(r, dict) and r.get("name")]
+        ident = (jp.get("identifier") or {}).get("value") if isinstance(jp.get("identifier"), dict) else None
+        out.append(Job(company, ats, str(ident or it.get("id", "")), it.get("title") or jp.get("title", ""),
+                       _dedupe(places), True if jp.get("jobLocationType") == "TELECOMMUTE" else None,
+                       it.get("url", ""), strip_html(it.get("content_html") or jp.get("description")),
+                       (it.get("date_published") or jp.get("datePosted") or "")[:10]))
+    return out
+
+
 PARSERS = {
     "ashby": parse_ashby, "greenhouse": parse_greenhouse, "greenhouse_eu": parse_greenhouse, "lever": parse_lever, "lever_eu": parse_lever,
     "smartrecruiters": parse_smartrecruiters, "workable": parse_workable, "recruitee": parse_recruitee,
-    "personio": parse_personio, "personio_com": parse_personio,
+    "personio": parse_personio, "personio_com": parse_personio, "teamtailor": parse_teamtailor,
 }
 
 
@@ -421,7 +452,7 @@ def slug_candidates(name: str) -> list[tuple[str, bool]]:
 
 
 BOARD_KEY = {"ashby": "jobs", "greenhouse": "jobs", "greenhouse_eu": "jobs", "workable": "jobs",
-             "recruitee": "offers", "smartrecruiters": "content"}
+             "recruitee": "offers", "smartrecruiters": "content", "teamtailor": "items"}
 
 
 def is_board(ats: str, data) -> bool:
@@ -441,7 +472,7 @@ def probe(name: str, fetch=fetch_text, known=frozenset()) -> dict | None:
     """
     cands = slug_candidates(name)
     exact = {slug for slug, ex in cands if ex}
-    all_attempts = [(ats, slug) for slug, _ in cands for ats in ENDPOINTS]
+    all_attempts = [(ats, slug) for slug, _ in cands for ats in ENDPOINTS if ats not in NOT_GUESSED]
     first = [(a, s) for a, s in all_attempts if (a, s.lower()) in known]
     found = None
     if first:
@@ -1312,6 +1343,7 @@ HTML_BOARD_PATTERNS = [
     ("recruitee", r"//([a-z0-9-]+)\.recruitee\.com"),
     ("personio_com", r"//([a-z0-9-]+)\.jobs\.personio\.com"),
     ("personio", r"//([a-z0-9-]+)\.jobs\.personio\.de"),
+    ("teamtailor", r"//([a-z0-9-]+)\.teamtailor\.com"),
     # host label, data centre and site; an optional locale ("en-US") comes before the site
     ("workday", r"//([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[a-z]{2}/)?([A-Za-z0-9_-]+)"),
 ]
