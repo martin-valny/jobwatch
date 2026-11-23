@@ -118,6 +118,28 @@ A "Remote" entry is tied to the place named in the same entry: "Finland; Remote 
 "Remote" next to a European office leaves the region unclear. The rules are keyword matching, so expect the
 occasional misread; the model reading is there to catch those.
 
+## Best fit first
+
+Inside each group, roles are ordered by how well they fit `[profile]` in `companies.toml`, best first, and each
+role gets a `fit:` line with its score and the reasons. The score is plain arithmetic, so it can be checked by hand:
+
+| Signal | Points |
+|---|---|
+| Title matched the strict title list (`include_titles`) | +3 |
+| Each `want` pattern in the title | +2 each, at most +4 |
+| Each `want` pattern only in the description or the skills the model listed | +1 each, at most +3 |
+| Seniority (from the model reading) is one of `levels` | +1 |
+| Seniority is stated and not one of `levels` | −2 |
+| An `avoid` pattern in the title | −3 |
+
+Equal scores fall back to company, then title, so the order is the same from run to run. `want` and `avoid` are
+regular expressions, like the title lists; a pattern that doesn't compile stops the run at the start, naming it.
+Without a `[profile]` block, roles are listed by company and no `fit:` line is shown. The profile only orders
+roles; it never hides one. For broader matches, the per-run cap keeps bio-connected roles first, then the best fit.
+
+When the model has read a role, the report also shows its level and pay range as the posting gives them (`role:`)
+and a one-sentence summary of the work (`summary:`, cut at 200 characters).
+
 ## Application-form location choices
 
 Some companies say where a role may be done only on the application form, in a question such as "Preferred

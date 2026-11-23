@@ -1919,3 +1919,78 @@ def test_unstated_seniority_is_stored_empty_and_a_full_reading_is_cached_whole()
     jw.Reader(state, FakeClient(answer=FULL), cap=5, today=date(2026, 11, 24))(read_job(), new=True)
     j = jw.Reader(state, None, cap=5, today=date(2026, 11, 25))(read_job(), new=False)
     assert j.skills == ["Python", "scRNA-seq"]
+
+
+# --------------------------------------------------------------------------- fit to a profile
+
+PROFILE = {"profile": {"want": ["single[- ]cell", "scrna", "machine learning", r"c\+\+"], "avoid": ["sales", "wet[- ]lab"],
+                       "levels": ["mid", "senior", "staff_principal"]}}
+
+
+def fit_of(title, text="", seniority="", skills=(), strict=False):
+    j = jw.Job("c", "ashby", "1", title, ["Remote"], None, "u", text); j.seniority, j.skills = seniority, list(skills)
+    return jw.fit(j, jw.load_profile(PROFILE), strict)
+
+
+def test_fit_score_and_reasons():
+    assert fit_of("Senior Single-Cell Machine Learning Scientist", seniority="senior", strict=True) == \
+        (8, ["title match", "single-cell", "machine learning", "senior"])
+    assert fit_of("Data Scientist", text="You will use scRNA data and C++.", skills=["machine learning"]) == \
+        (3, ["scrna", "machine learning", "c++"])                                 # in the order of `want`, lower-cased
+    assert fit_of("Data Scientist", seniority="intern") == (-2, ["level: intern"])
+    assert fit_of("Sales Engineer, Single Cell") == (-1, ["single cell", "avoid: sales"])
+    assert fit_of("Data Scientist") == (0, [])
+    assert jw.load_profile({}) is None
+    with pytest.raises(ValueError, match=r"\[profile\] want.*c\+\+\("):
+        jw.load_profile({"profile": {"want": ["c++("]}})
+
+
+def test_fit_caps_and_ties():
+    many = "Single-cell scRNA Machine Learning C++ Scientist"
+    assert fit_of(many)[0] == 4                                                     # title points capped at +4
+    assert fit_of("Data Scientist", text="single cell, scRNA, machine learning, C++")[0] == 3
+
+
+FIT_ROLES = {"jobs": [
+    {"id": f"f{i}", "title": t, "location": "Remote, Europe", "isListed": True,
+     "jobUrl": f"https://jobs.ashbyhq.com/{slug}/f{i}", "descriptionPlain": "Build pipelines."}
+    for i, (t, slug) in enumerate([("Computational Biologist", "a"), ("Single-Cell Computational Biologist", "b"),
+                                   ("Computational Biologist, Sales Support", "c")])]}
+
+
+def fit_config(tmp_path, profile: bool):
+    cfg = tmp_path / "c.toml"
+    text = '[filters]\ninclude_titles = ["computational biolog"]\n'
+    if profile:
+        text += '[profile]\nwant = ["single[- ]cell"]\navoid = ["sales"]\nlevels = ["senior"]\n'
+    for name in ("Alpha", "Beta", "Gamma"):
+        text += f'[[company]]\nname = "{name}"\nats = "ashby"\nslug = "{name.lower()}"\n'
+    cfg.write_text(text)
+    return cfg
+
+
+def test_run_orders_each_group_by_fit_and_shows_why(tmp_path: Path):
+    # Alpha: plain title (fit 3), Beta: single-cell (5), Gamma: sales (0)
+    fetch = fake_fetch({("ashby", "alpha"): {"jobs": [FIT_ROLES["jobs"][0]]}, ("ashby", "beta"): {"jobs": [FIT_ROLES["jobs"][1]]},
+                        ("ashby", "gamma"): {"jobs": [FIT_ROLES["jobs"][2]]}})
+    report, _ = jw.run(fit_config(tmp_path, True), tmp_path / "s.json", None, True, fetch, today=date(2026, 11, 23))
+    order = [c for c in ("Beta", "Alpha", "Gamma")]
+    assert sorted(order, key=report.index) == ["Beta", "Alpha", "Gamma"]
+    assert "  - fit: 5 (title match, single-cell)" in report and "  - fit: 0 (title match, avoid: sales)" in report
+    lines = report.splitlines()
+    assert lines[lines.index("  - fit: 5 (title match, single-cell)") - 1].startswith("- **[Single-Cell")
+    report2, _ = jw.run(fit_config(tmp_path, False), tmp_path / "s2.json", None, True, fetch, today=date(2026, 11, 23))
+    assert sorted(["Alpha", "Beta", "Gamma"], key=report2.index) == ["Alpha", "Beta", "Gamma"] and "fit:" not in report2
+
+
+def test_report_shows_level_salary_and_a_cut_summary():
+    j = jw.apply_reading(read_job(["Remote, Europe"]), {**FULL, "seniority": "staff_principal",
+                                                        "summary": "Builds pipelines " + "and more pipelines " * 20})
+    lines = jw._verdict_groups([j], "##")
+    assert "  - role: staff principal · EUR 90.000 – 110.000 gross p.a." in lines
+    summary = next(l for l in lines if l.startswith("  - summary: "))
+    text = summary.removeprefix("  - summary: ")
+    assert len(text) <= 201 and text.endswith("…") and not text[:-1].endswith(" ")
+    assert jw.cut_words("short", 200) == "short"
+    plain = jw._verdict_groups([read_job(["Remote, Europe"])], "##")
+    assert not any(l.startswith(("  - role:", "  - summary:")) for l in plain)

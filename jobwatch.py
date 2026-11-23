@@ -66,6 +66,8 @@ class Job:
     salary: str = ""  # the pay range as the posting writes it (model reading)
     summary: str = ""  # one sentence on what the person will do (model reading)
     skills: list[str] = field(default_factory=list)  # tools and methods the posting asks for (model reading)
+    fit: int | None = None  # how well the role fits [profile] (see fit); None when there is no profile
+    fit_why: list[str] = field(default_factory=list)
 
     @property
     def key(self) -> str:
@@ -1316,6 +1318,61 @@ def student_roles(jobs, cfg: dict, bio_hints: list[re.Pattern], judge=None) -> l
     return out
 
 
+# --------------------------------------------------------------------------- fit to a profile
+
+@dataclass
+class Profile:
+    """What the user is looking for ([profile] in companies.toml). Orders roles inside each group; never filters."""
+    want: list[re.Pattern]
+    avoid: list[re.Pattern]
+    levels: set[str]
+
+
+def load_profile(cfg: dict) -> Profile | None:
+    """The [profile] block, or None without one. A pattern that does not compile is named in the error."""
+    p = cfg.get("profile")
+    if p is None:
+        return None
+
+    def compile_all(key: str) -> list[re.Pattern]:
+        out = []
+        for entry in p.get(key, []):
+            try:
+                out.append(re.compile(entry, re.I))
+            except re.error as e:
+                raise ValueError(f"[profile] {key} entry {entry!r} is not a valid pattern: {e}") from None
+        return out
+
+    return Profile(compile_all("want"), compile_all("avoid"), {str(x) for x in p.get("levels", [])})
+
+
+def fit(job: Job, profile: Profile, strict: bool) -> tuple[int, list[str]]:
+    """A plain, explainable score: +3 for a strict title match; +2 per wanted pattern in the title (at most +4) and
+    +1 per wanted pattern found only in the text or skills (at most +3); +1 for a wanted level, -2 for a stated
+    level that isn't; -3 for an unwanted pattern in the title. Returns the score and the reasons, in that order."""
+    score, why = 0, []
+    if strict:
+        score += 3; why.append("title match")
+    in_title = in_text = 0
+    body = job.text + "\n" + "\n".join(job.skills)
+    for rx in profile.want:
+        if m := rx.search(job.title):
+            in_title += 1; why.append(m.group(0).lower())
+        elif m := rx.search(body):
+            in_text += 1; why.append(m.group(0).lower())
+    score += min(2 * in_title, 4) + min(in_text, 3)
+    if job.seniority:
+        if job.seniority in profile.levels:
+            score += 1; why.append(job.seniority)
+        else:
+            score -= 2; why.append(f"level: {job.seniority}")
+    for rx in profile.avoid:
+        if m := rx.search(job.title):
+            score -= 3; why.append(f"avoid: {m.group(0).lower()}")
+            break
+    return score, why
+
+
 def title_matches(title: str, include: list[str], exclude: list[str]) -> bool:
     t = title.lower()
     return any(re.search(p, t) for p in include) and not any(re.search(p, t) for p in exclude)
@@ -1993,17 +2050,35 @@ def collect(boards, fetch=fetch_text, workers: int = 16, intervals: dict[str, fl
     return jobs, failures, cut
 
 
+def cut_words(s: str, limit: int = 200) -> str:
+    """s, cut on a word boundary to at most `limit` characters, with "…" when something was cut."""
+    s = " ".join(s.split())
+    if len(s) <= limit:
+        return s
+    head = s[:limit + 1].rsplit(" ", 1)[0] if " " in s[:limit + 1] else s[:limit]
+    return head.rstrip(" ,;:.-–") + "…"
+
+
 def _verdict_groups(jobs: list[Job], level: str) -> list[str]:
     out = []
     for v, label in VERDICTS_FOR(HOME).items():
+        # Best fit first (when a profile is set), then by company and title so the order is stable between runs;
+        # the one-country group stays sorted by country first.
         group = sorted((j for j in jobs if j.verdict == v),
-                       key=lambda j: (j.where.lower() if v == "country-remote" else "", j.company.lower(), j.title))
+                       key=lambda j: (j.where.lower() if v == "country-remote" else "", -(j.fit or 0),
+                                      j.company.lower(), j.title))
         if not group:
             continue
         out += [f"{level} {label}", ""]
         for j in group:
             posted = f", posted {j.posted}" if j.posted else ""
             out.append(f"- **[{j.title}]({j.url})**, {j.company} · {'; '.join(j.locations) or 'no location'}{posted}")
+            if j.fit is not None:
+                out.append(f"  - fit: {j.fit}" + (f" ({', '.join(j.fit_why)})" if j.fit_why else ""))
+            if role := " · ".join(x for x in (j.seniority.replace("_", " "), j.salary) if x):
+                out.append(f"  - role: {role}")
+            if j.summary:
+                out.append(f"  - summary: {cut_words(j.summary)}")
             if j.reasons:
                 out.append(f"  - why: {'; '.join(j.reasons)}")
             if j.where:
@@ -2060,6 +2135,12 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     today = today or date.today()
     cfg = tomllib.loads(config.read_text())
     set_home(cfg)
+    profile = load_profile(cfg)          # checked first: a broken pattern stops the run before any request
+
+    def score(js, strict: bool):
+        if profile:
+            for j in js:
+                j.fit, j.fit_why = fit(j, profile, strict)
     f = cfg.get("filters", {})
     include, exclude = f.get("include_titles", []), f.get("exclude_titles", [])
     broad_include, broad_max = f.get("broad_titles", []), int(f.get("broad_max", 100))
@@ -2304,6 +2385,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     matches = [judge(j) for j in title_hits if id(j) not in student_ids]
     flag_only = sum(1 for j in matches if j.verdict == "flag-only") if "flag-only" not in wanted else 0
     matches = [j for j in matches if j.verdict in wanted and (not languages or language_ok(j, languages))]
+    score(matches, strict=True)
     new = [j for j in matches if is_new(j)]
 
     # Broader matches: titles that only the looser `broad_titles` list accepts. Reported in their own
@@ -2316,8 +2398,10 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     for j in broad_matches:
         j.bio = bio_connection(j, bio_hints) if bio_hints else []
     # Bio-connected roles first (so the cap never delays them), then newest first.
+    score(broad_matches, strict=False)
+    # Under the cap: bio-connected roles first, then best fit, then newest.
     broad_new = sorted((j for j in broad_matches if is_new(j)), key=lambda j: j.posted or "", reverse=True)
-    broad_new.sort(key=lambda j: not j.bio)
+    broad_new.sort(key=lambda j: (not j.bio, -(j.fit or 0)))
     if show_all:
         broad_shown, broad_left = broad_matches, 0
         broad_count = len(broad_new)
@@ -2325,6 +2409,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         broad_shown, broad_left = broad_new[:broad_max], max(0, len(broad_new) - broad_max)
         broad_count = len(broad_shown)
 
+    score(students_all, strict=False)
     students_new = sorted((j for j in students_all if is_new(j)), key=lambda j: j.posted or "", reverse=True)
     stu_max = int(stu.get("max", 50))
     if show_all:

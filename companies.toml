@@ -6,6 +6,14 @@
 country = "Czechia"
 places = ["czechia", "czech republic", "prague", "praha", "brno", "ostrava"]
 
+# What you are looking for. Used only to order roles inside each group (best fit first) and to explain why.
+# `want` and `avoid` are regular expressions matched case-insensitively; `levels` are the seniority levels you
+# would take: intern, junior, mid, senior, staff_principal, manager.
+[profile]
+want = ["single[- ]cell", "scrna", "computational biolog", "bioinformatic", "machine learning", "foundation model"]
+avoid = ["sales", "account executive", "wet[- ]lab"]
+levels = ["mid", "senior", "staff_principal"]
+
 [filters]
 include_titles = [
   "computational biolog",
