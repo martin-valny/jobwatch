@@ -1012,6 +1012,10 @@ YES = {"where_kind": "europe_wide", "countries": [], "basis": "stated", "where":
        "employment": "employer_of_record", "quote": "You can work from any EU country through our employer of record."}
 
 
+FULL = {**YES, "seniority": "senior", "salary": "EUR 90.000 – 110.000 gross p.a.",
+        "summary": "Builds single-cell analysis pipelines for a drug discovery team.", "skills": ["Python", "scRNA-seq"]}
+
+
 def reading(kind, countries=(), basis="stated", quote="We are remote-first.", where="somewhere"):
     return {"where_kind": kind, "countries": list(countries), "basis": basis, "where": where,
             "employment": "unstated", "quote": quote}
@@ -1022,8 +1026,8 @@ def read_job(locations=("Remote",), text=POSTING, flag=None):
 
 
 def test_ask_model_sends_the_posting_and_returns_the_answer():
-    client = FakeClient(answer=YES)
-    assert jw.ask_model(read_job(), client) == YES
+    client = FakeClient(answer=FULL)
+    assert jw.ask_model(read_job(), client) == FULL
     call = client.messages.calls[0]
     assert call["model"] == "claude-haiku-5-5"
     assert call["output_config"]["format"]["type"] == "json_schema"
@@ -1032,14 +1036,14 @@ def test_ask_model_sends_the_posting_and_returns_the_answer():
 
 
 def test_ask_model_marks_a_cut_posting_and_survives_failures():
-    client = FakeClient(answer=YES)
+    client = FakeClient(answer=FULL)
     jw.ask_model(read_job(text="x" * 20000), client)
     sent = client.messages.calls[0]["messages"][0]["content"]
     assert "x" * 12000 in sent and "x" * 12001 not in sent and "cut at 12,000 characters" in sent
-    assert jw.ask_model(read_job(), FakeClient(answer=YES, stop="refusal")) is None
-    assert jw.ask_model(read_job(), FakeClient(answer=YES, stop="max_tokens")) is None
+    assert jw.ask_model(read_job(), FakeClient(answer=FULL, stop="refusal")) is None
+    assert jw.ask_model(read_job(), FakeClient(answer=FULL, stop="max_tokens")) is None
     assert jw.ask_model(read_job(), FakeClient(error=RuntimeError("network down"))) is None
-    assert jw.ask_model(read_job(text=""), FakeClient(answer=YES)) is None      # nothing to read
+    assert jw.ask_model(read_job(text=""), FakeClient(answer=FULL)) is None      # nothing to read
 
 
 def test_quote_must_appear_in_the_posting():
@@ -1108,7 +1112,7 @@ def _no_api_key(monkeypatch):
 
 
 def test_reader_reads_new_roles_once_and_caches(tmp_path: Path):
-    state, client = {"readings": {}}, FakeClient(answer=YES)
+    state, client = {"readings": {}}, FakeClient(answer=FULL)
     reader = jw.Reader(state, client, cap=5, today=date(2026, 11, 23))
     assert reader(read_job(), new=True).verdict == "europe-remote"
     assert reader(read_job(), new=True).verdict == "europe-remote"              # from the cache
@@ -1119,7 +1123,7 @@ def test_reader_reads_new_roles_once_and_caches(tmp_path: Path):
 
 
 def test_reader_respects_the_cap_and_skips_what_it_should():
-    client = FakeClient(answer=YES)
+    client = FakeClient(answer=FULL)
     reader = jw.Reader({"readings": {}}, client, cap=0, today=date(2026, 11, 23))
     assert reader(read_job(), new=True).verdict == "remote-unclear" and reader.unread == 1
     reader = jw.Reader({"readings": {}}, client, cap=5, today=date(2026, 11, 23))
@@ -1159,7 +1163,7 @@ def _reading_board(tmp_path: Path, model_line: str = ""):
 
 def test_run_reads_new_matches_and_reports_the_evidence(tmp_path: Path):
     cfg, fetch = _reading_board(tmp_path)
-    client = FakeClient(answer=YES)
+    client = FakeClient(answer=FULL)
     report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23), client=client)
     top = report.split("## Remote, with a Europe signal")[1].split("\n## ")[0]
     assert n == 2 and "Bioinformatics Scientist" in top and "Computational Biologist" in top
@@ -1293,7 +1297,7 @@ def test_roles_wait_for_the_next_notification_instead_of_passing_unseen(tmp_path
 def test_reader_counts_attempts_against_the_cap_and_stops_after_repeated_failures():
     def jobs(n):
         return [jw.classify(jw.Job("Acme", "ashby", str(i), "Bioinformatician", ["Remote"], None, "u", POSTING)) for i in range(n)]
-    client = FakeClient(answer=YES, stop="max_tokens")
+    client = FakeClient(answer=FULL, stop="max_tokens")
     reader = jw.Reader({"readings": {}}, client, cap=2, today=date(2026, 11, 23))
     for j in jobs(6):
         reader(j, new=True)
@@ -1306,11 +1310,11 @@ def test_reader_counts_attempts_against_the_cap_and_stops_after_repeated_failure
 
 
 def test_reader_gives_up_on_a_role_that_never_yields_an_answer():
-    state, client = {"readings": {}}, FakeClient(answer=YES, stop="max_tokens")
+    state, client = {"readings": {}}, FakeClient(answer=FULL, stop="max_tokens")
     for day in range(23, 29):                                                    # six runs; the role stays new (hidden)
         jw.Reader(state, client, cap=5, today=date(2026, 11, day))(read_job(["Remote, Germany"]), new=True)
     assert len(client.messages.calls) == 3 and state["readings"]["ashby:Acme:1"]["failed"] == 3
-    ok = FakeClient(answer=YES)
+    ok = FakeClient(answer=FULL)
     state = {"readings": {"ashby:Acme:1": {"failed": 1, "date": "2026-11-22"}}}
     assert jw.Reader(state, ok, cap=5, today=date(2026, 11, 23))(read_job(), new=True).verdict == "europe-remote"
     state = {"readings": {"ashby:Acme:1": {"czechia": "yes"}}}                   # a damaged entry is ignored, not a crash
@@ -1428,7 +1432,7 @@ def test_run_reads_the_form_of_an_unclear_role_once(tmp_path: Path):
 
 def test_form_choices_reach_the_model_and_count_as_quotable():
     j = jw.classify(jw.Job("Acme", "ashby", "1", "Bioinformatician", ["Remote, Germany"], None, "u", POSTING, form=["EU Remote", "Berlin"]))
-    client = FakeClient(answer=YES)
+    client = FakeClient(answer=FULL)
     jw.ask_model(j, client)
     assert "Application form location choices: EU Remote; Berlin" in client.messages.calls[0]["messages"][0]["content"]
     assert jw.quote_found("EU Remote; Berlin", j)
@@ -1444,7 +1448,7 @@ def test_quotes_from_the_lines_the_model_is_shown_are_found():
     assert jw.quote_found("You can work from any EU country, through our employer of record", j)   # punctuation differs
     assert not jw.quote_found("Open to candidates anywhere in Europe.", j)
     assert not jw.quote_found("EU", j) and not jw.quote_found("", j)
-    sent = FakeClient(answer=YES); jw.ask_model(j, sent)
+    sent = FakeClient(answer=FULL); jw.ask_model(j, sent)
     assert jw.quote_found(sent.messages.calls[0]["messages"][0]["content"].splitlines()[2], j)   # the Locations line as sent
 
 
@@ -1515,7 +1519,7 @@ def test_a_home_in_the_european_table_is_home_not_a_foreign_country():
 
 def test_check_model_reports_success_and_each_failure(monkeypatch):
     lines = []
-    assert jw.check_model(FakeClient(answer=YES), out=lines.append) == 0
+    assert jw.check_model(FakeClient(answer=FULL), out=lines.append) == 0
     assert any("Europe" in l for l in lines) and any("claude-haiku-5-5" in l for l in lines)
     lines.clear()
     assert jw.check_model(FakeClient(error=RuntimeError("401 invalid x-api-key")), out=lines.append) == 1
@@ -1529,7 +1533,7 @@ def test_check_model_reports_success_and_each_failure(monkeypatch):
 
 def test_ask_model_strict_raises_what_went_wrong():
     with pytest.raises(RuntimeError, match="max_tokens"):
-        jw.ask_model(read_job(), FakeClient(answer=YES, stop="max_tokens"), strict=True)
+        jw.ask_model(read_job(), FakeClient(answer=FULL, stop="max_tokens"), strict=True)
 
 
 # --------------------------------------------------------------------------- state pruning
@@ -1884,3 +1888,34 @@ def test_greenhouse_boards_are_read_on_a_rotation_too():
     todo, waiting = jw.plan_discovered(boards, jw.DISCOVERY_BUDGET, date(2026, 11, 24))
     counts = {a: sum(1 for _, x, _ in todo if x == a) for a in ("greenhouse", "greenhouse_eu")}
     assert counts == {"greenhouse": 600, "greenhouse_eu": 250} and waiting == {"greenhouse": 400, "greenhouse_eu": 250}
+
+
+# --------------------------------------------------------------------------- role details from the reading
+
+def test_reading_fills_the_role_details():
+    j = jw.apply_reading(read_job(), FULL)
+    assert (j.seniority, j.salary) == ("senior", "EUR 90.000 – 110.000 gross p.a.")
+    assert j.summary.startswith("Builds single-cell") and j.skills == ["Python", "scRNA-seq"]
+    kept = jw.apply_reading(read_job(["Remote, Europe"]), {**FULL, "where_kind": "us_canada"})
+    assert kept.verdict == "europe-remote" and kept.seniority == "senior"           # details apply even when the group is kept
+
+
+def test_an_old_saved_reading_still_applies():
+    state = {"readings": {"ashby:Acme:1": {**YES, "date": "2026-11-23"}}}             # six keys, no details
+    j = jw.Reader(state, None, cap=5, today=date(2026, 11, 24))(read_job(), new=False)
+    assert j.verdict == "europe-remote" and (j.seniority, j.salary, j.summary, j.skills) == ("", "", "", [])
+
+
+def test_ask_model_accepts_the_full_answer_and_asks_for_the_new_fields():
+    client = FakeClient(answer=FULL)
+    assert jw.ask_model(read_job(), client) == FULL
+    props = client.messages.calls[0]["output_config"]["format"]["schema"]["properties"]
+    assert {"seniority", "salary", "summary", "skills"} <= set(props)
+
+
+def test_unstated_seniority_is_stored_empty_and_a_full_reading_is_cached_whole():
+    assert jw.apply_reading(read_job(), {**FULL, "seniority": "unstated"}).seniority == ""
+    state = {"readings": {}}
+    jw.Reader(state, FakeClient(answer=FULL), cap=5, today=date(2026, 11, 24))(read_job(), new=True)
+    j = jw.Reader(state, None, cap=5, today=date(2026, 11, 25))(read_job(), new=False)
+    assert j.skills == ["Python", "scRNA-seq"]

@@ -62,6 +62,10 @@ class Job:
     where: str = ""  # where the remote work may be done, in words, for the report
     reading: dict | None = None  # the model's answer, once applied (see apply_reading)
     remote_weak: bool = False  # only a flag that is known to over-report (Ashby's isRemote) says remote
+    seniority: str = ""  # from the model reading: intern, junior, mid, senior, staff_principal, manager
+    salary: str = ""  # the pay range as the posting writes it (model reading)
+    summary: str = ""  # one sentence on what the person will do (model reading)
+    skills: list[str] = field(default_factory=list)  # tools and methods the posting asks for (model reading)
 
     @property
     def key(self) -> str:
@@ -914,10 +918,27 @@ READ_SCHEMA = {
         "where": {"type": "string"},
         "employment": {"type": "string", "enum": ["local_entity", "employer_of_record", "contractor", "unstated"]},
         "quote": {"type": "string"},
+        "seniority": {"type": "string", "enum": ["intern", "junior", "mid", "senior", "staff_principal", "manager",
+                                                 "unstated"]},
+        "salary": {"type": "string"},
+        "summary": {"type": "string"},
+        "skills": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["where_kind", "countries", "basis", "where", "employment", "quote"],
+    "required": ["where_kind", "countries", "basis", "where", "employment", "quote",
+                 "seniority", "salary", "summary", "skills"],
     "additionalProperties": False,
 }
+# A reading is usable when it has the place keys. The role details were added later: readings saved before them
+# still apply, with these defaults.
+PLACE_KEYS = ("where_kind", "countries", "basis", "where", "employment", "quote")
+DETAIL_DEFAULTS = {"seniority": "unstated", "salary": "", "summary": "", "skills": []}
+
+
+def usable_reading(answer) -> dict | None:
+    """The reading with every schema key (details defaulted), or None when a place key is missing."""
+    if not isinstance(answer, dict) or not set(PLACE_KEYS) <= set(answer):
+        return None
+    return {k: answer[k] for k in PLACE_KEYS} | {k: answer.get(k, d) for k, d in DETAIL_DEFAULTS.items()}
 READ_PROMPT = """\
 You read one job posting and report where a person may live while doing the job. Report only what the posting
 says; do not guess from what you know about the company.
@@ -965,6 +986,13 @@ Particular cases:
 "where" is a few words naming where the person may live, in the posting's own terms.
 "employment" is how people outside the company's home country are engaged, if the posting says.
 "quote" is the one sentence or phrase, copied exactly from the posting or its Locations line, that your answer rests on.
+
+Also report, from the posting only:
+"seniority": the level of the role: "intern", "junior", "mid", "senior", "staff_principal" (staff, principal,
+lead individual contributor), "manager" (manages people: manager, director, head, VP), or "unstated".
+"salary": the pay range exactly as the posting writes it, with currency and period; an empty string if none is given.
+"summary": one sentence, at most 25 words, on what the person will do. No company praise.
+"skills": up to six tools, methods or fields the posting asks for, in its own words.
 """
 _KIND_REGIONS = {"europe_wide": {"wide"}, "worldwide": {"wide"}, "us_canada": {"us"}, "other_region": {"elsewhere"}}
 
@@ -1015,9 +1043,10 @@ def ask_model(job: Job, client, strict: bool = False) -> dict | None:
         if response.stop_reason != "end_turn":
             raise RuntimeError(f"the model stopped early: {response.stop_reason}")
         answer = json.loads(next(b.text for b in response.content if b.type == "text"))
-        if not isinstance(answer, dict) or set(answer) != set(READ_SCHEMA["required"]):
+        reading = usable_reading(answer)
+        if reading is None:
             raise RuntimeError(f"the answer does not match the schema: {answer!r}")
-        return answer
+        return reading
     except Exception:  # the client is optional, so its error classes can't be named here
         if strict:
             raise
@@ -1105,6 +1134,11 @@ def apply_reading(job: Job, reading: dict | None) -> Job:
     if not reading or not quote_found(reading.get("quote", ""), job):
         return job
     job.reading = reading
+    seniority = str(reading.get("seniority") or "")
+    job.seniority = "" if seniority == "unstated" else seniority
+    job.salary = str(reading.get("salary") or "").strip()
+    job.summary = str(reading.get("summary") or "").strip()
+    job.skills = [str(x) for x in reading.get("skills") or []]
     scope = reading_scope(reading)
     verdict = "office-required" if scope == "office" else SCOPE_VERDICT[scope]
     how = "" if reading["employment"] == "unstated" else ", " + reading["employment"].replace("_", " ")
@@ -1146,8 +1180,8 @@ class Reader:
         cached = cached if isinstance(cached, dict) else {}
         if cached:
             cached["last"] = self.today.isoformat()       # still on its board: keep the entry (see prune_state)
-        if set(READ_SCHEMA["required"]) <= set(cached):
-            return apply_reading(job, {k: cached[k] for k in READ_SCHEMA["required"]})
+        if (saved := usable_reading(cached)) is not None:
+            return apply_reading(job, saved)
         failed = cached.get("failed", 0) if isinstance(cached.get("failed", 0), int) else 0
         if not new or not job.text.strip() or job.key in self._unread or failed >= self.MAX_FAILED:
             return job
