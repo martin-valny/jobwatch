@@ -432,7 +432,34 @@ US_ONLY_TXT = re.compile(
 
 # Where a location entry points. Cities count as their country, so "Berlin, Germany" is one country.
 WIDE = re.compile(r"europe|european|\bemea\b|\beu\b|worldwide|anywhere|global")
-CZECH = re.compile(r"czech|prague|praha|brno|ostrava")
+
+
+@dataclass
+class Home:
+    """Where the user lives. A role that names one of these places as somewhere it can be done remotely goes to the
+    top group, like a Europe-wide one. `places` are lower-case words matched as whole words ("niger" does not match
+    "Nigeria"), so list the forms you need ("czech" and "czechia")."""
+    country: str = "Czechia"
+    places: tuple[str, ...] = ("czech", "czechia", "prague", "praha", "brno", "ostrava")
+
+    @property
+    def pattern(self) -> re.Pattern:
+        return re.compile(r"\b(" + "|".join(re.escape(p.lower()) for p in self.places) + r")\b")
+
+
+HOME = Home()
+
+
+def set_home(cfg: dict) -> Home:
+    """Read `[home] country` and `places` from the config (defaults: Czechia) and make it the home for this run."""
+    global HOME
+    h = cfg.get("home", {})
+    default = Home()
+    places = tuple(str(p).lower() for p in h.get("places", ())) or (
+        default.places if "country" not in h else (str(h["country"]).lower(),))
+    HOME = Home(country=str(h.get("country", default.country)), places=places)
+    return HOME
+
 EUROPE_COUNTRIES = {
     r"united kingdom|\buk\b|u\.k\.|england|scotland|wales|great britain": "united kingdom",
     r"ireland": "ireland", r"germany|deutschland": "germany", r"france": "france", r"switzerland": "switzerland",
@@ -504,6 +531,13 @@ VERDICTS = {
     "flag-only": "Remote flag only, office location (verify)",
     "other": "Other",
 }
+
+
+def VERDICTS_FOR(home: Home) -> dict[str, str]:
+    """The group labels with the home country named where a label mentions it."""
+    return {**VERDICTS, "europe-partial": f"Remote, several European countries listed (verify: {home.country} not named)"}
+
+
 # Every group a remote role can land in is reported; only new roles in NOTIFY_VERDICTS open an issue.
 REMOTE_VERDICTS = ["europe-remote", "remote-unclear", "europe-partial", "country-remote", "us-remote",
                    "elsewhere-remote", "office-required"]
@@ -511,8 +545,8 @@ NOTIFY_VERDICTS = ["europe-remote", "remote-unclear", "europe-partial"]
 
 
 def _scope_of(regions: set[str]) -> str:
-    countries = regions - {"wide", "cz", "us", "elsewhere"}
-    if regions & {"wide", "cz"}:
+    countries = regions - {"wide", "home", "us", "elsewhere"}
+    if regions & {"wide", "home"}:
         return "europe-wide"
     if len(countries) >= 3:
         return "europe-multi"
@@ -527,7 +561,7 @@ def _scope_of(regions: set[str]) -> str:
 
 def _where_words(scope: str, regions: set[str]) -> str:
     """The scope in words for the report; empty when the heading already says it all."""
-    countries = sorted(regions - {"wide", "cz", "us", "elsewhere"})
+    countries = sorted(regions - {"wide", "home", "us", "elsewhere"})
     if scope in ("europe-multi", "europe-single"):
         return ", ".join(c.title() for c in countries)
     return "US or Canada" if scope == "us" else ""
@@ -544,8 +578,8 @@ def split_locations(locations: list[str]) -> list[str]:
 
 
 def entry_regions(entry: str) -> set[str]:
-    """Where one location entry points: 'wide', 'cz', 'us', 'elsewhere', or European country names. An entry can
-    name several ("Remote - US or Europe")."""
+    """Where one location entry points: 'wide', 'home' (see Home), 'us', 'elsewhere', or European country names.
+    An entry can name several ("Remote - US or Europe"). The home country never counts as a foreign one."""
     e = entry.lower()
     code = US_STATE_CODE.search(e)
     us = bool(US_PLACES.search(e)) or bool(code and code.group(1) not in _AMBIGUOUS_CODES)
@@ -556,8 +590,9 @@ def entry_regions(entry: str) -> set[str]:
         out |= {c for rx, c in _CITY_RX if rx.search(e)}
     if WIDE.search(e):
         out.add("wide")
-    if CZECH.search(e):
-        out.add("cz")
+    home = HOME.pattern
+    if home.search(e) or any(home.search(c) for c in out - {"us"}):
+        out = {c for c in out if not home.search(c)} | {"home"}
     if ELSEWHERE_PLACES.search(e):
         out.add("elsewhere")
     return out
@@ -567,7 +602,7 @@ def _scope(job: Job, eu_txt: str | None, us_txt: str | None) -> tuple[str, set[s
     """Where the remote work may be done, from the location entries and the description's wording. Returns the
     scope, the regions it rests on, and a note when the description and the location pull apart."""
     # Form choices count when they speak about remote work or a wide region; office choices say nothing here.
-    form = [c for c in job.form if REMOTE_LOC.search(c.lower()) or entry_regions(c) & {"wide", "cz"}]
+    form = [c for c in job.form if REMOTE_LOC.search(c.lower()) or entry_regions(c) & {"wide", "home"}]
     tagged = [(bool(REMOTE_LOC.search(e.lower())), entry_regions(e)) for e in split_locations(job.locations) + form]
     everything = set().union(*(r for _, r in tagged))
     with_region = [r for is_remote, r in tagged if is_remote and r]
@@ -576,7 +611,7 @@ def _scope(job: Job, eu_txt: str | None, us_txt: str | None) -> tuple[str, set[s
         regions = set(everything)
     elif with_region:                        # "Remote (US)" speaks for itself; "Finland" next to it is an office
         regions = set().union(*with_region)
-    elif bare_remote and everything & {"wide", "cz"}:   # "Remote" next to "Europe": the region is stated
+    elif bare_remote and everything & {"wide", "home"}:   # "Remote" next to "Europe": the region is stated
         regions = set(everything)
     elif bare_remote:                        # "Remote" next to offices: a European office leaves the region open
         regions = set() if everything - {"us", "elsewhere"} else set(everything)
@@ -584,18 +619,18 @@ def _scope(job: Job, eu_txt: str | None, us_txt: str | None) -> tuple[str, set[s
         regions = set(everything)
     verify = ""
     if eu_txt:
-        if regions & {"wide", "cz"}:
+        if regions & {"wide", "home"}:
             pass                             # the location already says so
         elif regions & {"us", "elsewhere"}:  # the location says otherwise: keep it, flag it
             verify = "the description mentions Europe but the location is elsewhere; check the posting"
         else:
             regions.add("wide")
-    countries = regions - {"wide", "cz", "us", "elsewhere"}
-    if us_txt and regions & {"wide", "cz"}:  # often boilerplate for US applicants: never hide such a role
+    countries = regions - {"wide", "home", "us", "elsewhere"}
+    if us_txt and regions & {"wide", "home"}:  # often boilerplate for US applicants: never hide such a role
         scope, verify = "europe-wide", "US-only wording in the description; check the posting"
     elif us_txt:
         scope = "us"
-    elif regions & {"wide", "cz"}:
+    elif regions & {"wide", "home"}:
         scope = "europe-wide"
     elif len(countries) >= 3:
         scope = "europe-multi"
@@ -755,7 +790,7 @@ READ_VERDICTS = {"europe-remote", "europe-partial", "remote-unclear", "country-r
 READ_SCHEMA = {
     "type": "object",
     "properties": {
-        "where_kind": {"type": "string", "enum": ["czechia_named", "europe_wide", "worldwide", "listed_countries",
+        "where_kind": {"type": "string", "enum": ["home_named", "europe_wide", "worldwide", "listed_countries",
                                                    "us_canada", "other_region", "office_only", "unstated"]},
         "countries": {"type": "array", "items": {"type": "string"}},
         "basis": {"type": "string", "enum": ["stated", "implied"]},
@@ -795,8 +830,8 @@ Then pick exactly one "where_kind":
 - "office_only": step 1 says the role is not remote. Put the office places in "countries".
 - "unstated": the role is remote, but neither a sentence nor the Locations line says from where (for example the
   only location is "Remote", or only a time zone is given).
-- "czechia_named": use this only when the words "Czech Republic", "Czechia", "Prague" or "Brno" appear in the
-  posting as a place this role can be done remotely from.
+- "home_named": use this only when the words {home_words} appear in the posting as a place this role can be
+  done remotely from.
 
 Particular cases:
 - If remote work is tied to a list of countries and "Europe" also appears as a separate location entry, choose
@@ -815,6 +850,14 @@ Particular cases:
 "quote" is the one sentence or phrase, copied exactly from the posting or its Locations line, that your answer rests on.
 """
 _KIND_REGIONS = {"europe_wide": {"wide"}, "worldwide": {"wide"}, "us_canada": {"us"}, "other_region": {"elsewhere"}}
+
+
+def read_prompt() -> str:
+    """READ_PROMPT with the home country and its places filled in."""
+    words = _dedupe([HOME.country] + [p.title() for p in HOME.places])
+    quoted = [f'"{w}"' for w in words]
+    listed = quoted[0] if len(quoted) == 1 else ", ".join(quoted[:-1]) + " or " + quoted[-1]
+    return READ_PROMPT.replace("{home_words}", listed)
 
 
 def make_client():
@@ -848,7 +891,7 @@ def ask_model(job: Job, client) -> dict | None:
         response = client.messages.create(
             model=MODEL,
             max_tokens=1024,
-            system=READ_PROMPT,
+            system=read_prompt(),
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": READ_SCHEMA}},
             messages=[{"role": "user", "content": posting}],
         )
@@ -887,8 +930,9 @@ def reading_scope(reading: dict) -> str:
     regions = set(_KIND_REGIONS.get(kind, set()))
     for p in places:
         regions |= entry_regions(p)
-    if kind == "czechia_named" and CZECH.search(" ".join(places + [reading["quote"]]).lower()):
-        regions.add("cz")                    # believed only when a Czech place is actually in the answer
+    # "czechia_named" is the same answer saved by an earlier version, before the home country was a setting.
+    if kind in ("home_named", "czechia_named") and HOME.pattern.search(" ".join(places + [reading["quote"]]).lower()):
+        regions.add("home")                  # believed only when a home place is actually in the answer
     if places and not regions:
         regions.add("elsewhere")             # a named place we don't know: not Europe-wide, not unstated
     return _scope_of(regions)
@@ -917,7 +961,7 @@ def apply_reading(job: Job, reading: dict | None) -> Job:
     job.reasons = job.reasons + [f"model ({reading['basis']}{how}): \"{reading['quote']}\""]
     was = job.verdict
     if was == "europe-remote" and verdict != "europe-remote":
-        job.verify = f"the model reads it as \"{VERDICTS[verdict].lower()}\"; check the posting"
+        job.verify = f"the model reads it as \"{VERDICTS_FOR(HOME)[verdict].lower()}\"; check the posting"
         return job
     job.verdict, job.where = verdict, _reading_where(reading)
     if verdict == "europe-remote" and was == "country-remote":
@@ -1581,7 +1625,7 @@ def collect(boards, fetch=fetch_text, workers: int = 16):
 
 def _verdict_groups(jobs: list[Job], level: str) -> list[str]:
     out = []
-    for v, label in VERDICTS.items():
+    for v, label in VERDICTS_FOR(HOME).items():
         group = sorted((j for j in jobs if j.verdict == v),
                        key=lambda j: (j.where.lower() if v == "country-remote" else "", j.company.lower(), j.title))
         if not group:
@@ -1645,6 +1689,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         today: date | None = None, client=None, post=None) -> tuple[str, int]:
     today = today or date.today()
     cfg = tomllib.loads(config.read_text())
+    set_home(cfg)
     f = cfg.get("filters", {})
     include, exclude = f.get("include_titles", []), f.get("exclude_titles", [])
     broad_include, broad_max = f.get("broad_titles", []), int(f.get("broad_max", 100))

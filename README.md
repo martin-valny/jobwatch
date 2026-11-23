@@ -98,6 +98,12 @@ are not lost on a day without one. `verdicts` chooses which groups are reported 
 European office, not flagged remote) and `flag-only` (only Ashby's remote flag says remote and the location is an
 office) are left out unless you add them.
 
+The home country is a setting: `[home]` in `companies.toml` names it (`country`) and the words that mean "here"
+(`places`: the country and its main cities, matched as whole words). It defaults to Czechia, with Prague, Brno
+and Ostrava. A role open in the home country goes to the first group, the third group's label names it, and the
+model reading is told which places count as home. A home country that is also in the European country table
+(Germany, say) counts as home, not as one more foreign country.
+
 A "Remote" entry is tied to the place named in the same entry: "Finland; Remote (US)" is remote in the US. A bare
 "Remote" next to a European office leaves the region unclear. The rules are keyword matching, so expect the
 occasional misread; the model reading is there to catch those.

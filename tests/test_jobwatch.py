@@ -1075,8 +1075,8 @@ def test_reading_places_a_role_by_where_it_may_be_done():
     # a role the rules put in the top group is never moved down by the model, only flagged
     assert after(["Remote, Europe"], reading("us_canada")) == ("europe-remote", True)
     assert after(["Remote, Europe"], reading("office_only", ["London"])) == ("europe-remote", True)
-    # a claim of "Czechia named" needs a Czech place in what the model returned
-    assert after(["Remote"], reading("czechia_named", ["Vietnam"], quote="We are remote-first.")) == ("elsewhere-remote", False)
+    # a claim of "home named" needs a home place in what the model returned
+    assert after(["Remote"], reading("home_named", ["Vietnam"], quote="We are remote-first.")) == ("elsewhere-remote", False)
     # nothing usable: the rules stand
     assert after(["Remote"], {**YES, "quote": "Invented sentence."}) == ("remote-unclear", False)
     assert after(["Remote"], None) == ("remote-unclear", False)
@@ -1469,3 +1469,41 @@ def test_based_in_europe_counts_only_when_it_is_about_the_candidate_or_the_role(
     assert scope_of(["Remote"], text="Candidates must be based in Europe.") == ("europe-wide", "europe-remote")
     assert scope_of(["Remote"], text="You should be Europe-based.") == ("europe-wide", "europe-remote")
     assert scope_of(["Germany"], flag=True, text="This role is Europe-based.") == ("europe-wide", "europe-remote")
+
+
+# --------------------------------------------------------------------------- home country
+
+@pytest.fixture(autouse=True)
+def _default_home():
+    jw.set_home({})
+    yield
+    jw.set_home({})
+
+
+def test_home_defaults_to_czechia_and_can_be_changed():
+    assert jw.HOME.country == "Czechia"
+    assert scope_of(["Remote - Prague"]) == ("europe-wide", "europe-remote")
+    jw.set_home({"home": {"country": "Portugal", "places": ["portugal", "lisbon", "porto"]}})
+    assert scope_of(["Remote - Lisbon"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote - Prague"]) == ("none", "remote-unclear")           # Prague is no longer special
+    assert scope_of(["Remote, Portugal", "Remote, Spain"]) == ("europe-wide", "europe-remote")
+    assert "Portugal" in jw.VERDICTS_FOR(jw.HOME)["europe-partial"]
+    assert "Portugal" in jw.read_prompt() and "Lisbon" in jw.read_prompt() and "Czech" not in jw.read_prompt()
+
+
+def test_home_places_match_whole_words():
+    jw.set_home({"home": {"country": "Niger", "places": ["niger"]}})
+    assert scope_of(["Remote - Nigeria"]) == ("elsewhere", "elsewhere-remote")
+
+
+def test_home_named_reading_needs_a_home_place():
+    assert jw.apply_reading(read_job(), reading("home_named", ["Vietnam"])).verdict == "elsewhere-remote"
+    assert jw.apply_reading(read_job(), reading("home_named", ["Czech Republic"])).verdict == "europe-remote"
+
+
+def test_a_home_in_the_european_table_is_home_not_a_foreign_country():
+    jw.set_home({"home": {"country": "Germany", "places": ["germany", "deutschland", "berlin"]}})
+    j = jw.classify(jw.Job("c", "ashby", "1", "t", ["Remote, Germany"], None, "u", "x"))
+    assert (j.scope, j.verdict) == ("europe-wide", "europe-remote") and "germany" not in j.reasons[-1]
+    assert scope_of(["Remote, Deutschland"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote, France", "Remote, Spain"]) == ("europe-single", "country-remote")

@@ -1,5 +1,11 @@
 # jobwatch config. Title patterns are Python regexes, matched case-insensitively.
 
+# Where you live. Roles that name this country, or are open Europe-wide or worldwide, go to the top group.
+# `places` are lower-case words that mean "here": the country and its main cities, matched as whole words.
+[home]
+country = "Czechia"
+places = ["czech", "czechia", "prague", "praha", "brno", "ostrava"]
+
 [filters]
 include_titles = [
   "computational biolog",
@@ -43,9 +49,9 @@ bio_hints = [
 ]
 
 # Remote roles are sorted by where the work may be done, and every group is reported, in this order:
-#   europe-remote     Europe-wide, EMEA, worldwide, or Czechia named
+#   europe-remote     Europe-wide, EMEA, worldwide, or the [home] country named
 #   remote-unclear    no region stated (ask the recruiter)
-#   europe-partial    three or more European countries listed, Czechia not among them
+#   europe-partial    three or more European countries listed, the [home] country not among them
 #   country-remote    limited to one or two other European countries, e.g. "Remote, Germany" (the country is shown)
 #   us-remote         US or Canada, or US-only wording
 #   elsewhere-remote  another named region, e.g. "Remote - India"
