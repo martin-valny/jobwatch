@@ -1412,6 +1412,54 @@ def find_boards_on_website(website: str, fetch=fetch_text, max_pages: int = 5) -
     return []
 
 
+# Job systems jobwatch can't read, recognised by host name on a careers page (see explain_unresolved).
+OTHER_SYSTEMS = [("icims", r"\bicims\.com"), ("bamboohr", r"\bbamboohr\.com"), ("jobvite", r"\bjobvite\.com"),
+                 ("breezy", r"\bbreezy\.hr"), ("rippling", r"\brippling\.com"), ("pinpoint", r"\bpinpointhq\.com"),
+                 ("smartrecruiters", r"\bsmartrecruiters\.com"), ("workday", r"\bmyworkdayjobs\.com"),
+                 ("teamtailor", r"\bteamtailor\.com")]
+
+
+def explain_unresolved(companies: list[dict], state: dict, fetch=fetch_text) -> list[tuple[str, str]]:
+    """Why each named company has no job board on record: (company, reason), in config order. Walks the website
+    the way find_boards_on_website does (homepage, up to three careers links, then /careers and /jobs)."""
+    resolved = state.get("resolved", {})
+    todo = [c for c in companies if not (c.get("ats") and c.get("slug"))
+            and not (resolved.get(c["name"]) or {}).get("ats")]
+
+    def reason(c: dict) -> str:
+        website = c.get("website")
+        if not website:
+            return "no website in the config"
+        base = website if re.match(r"https?://", website) else "https://" + website
+        queue, seen, careers_found = [base], set(), False
+        while queue and len(seen) < 5:
+            url = queue.pop(0)
+            if url in seen:
+                continue
+            seen.add(url)
+            try:
+                page = fetch(url)
+            except Exception:
+                page = None
+            if not page:
+                if url == base:
+                    return "website did not answer"
+                continue
+            careers_found = careers_found or url != base
+            for name, rx in OTHER_SYSTEMS:
+                if re.search(rx, page, re.I):
+                    return f"careers page uses {name}"
+            if boards := scan_html(page):
+                return f"careers page uses {boards[0][0]}"      # a supported system whose board did not answer
+            if url == base:
+                queue += careers_links(page, url)[:3]
+                queue += [urllib.parse.urljoin(base, p) for p in ("/careers", "/jobs")]
+        return "careers page has no known job system" if careers_found else "no careers page found"
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        return list(zip((c["name"] for c in todo), ex.map(reason, todo)))
+
+
 def resolve_from_website(name: str, website: str, fetch=fetch_text) -> dict | None:
     """First job-board link on the website that is a real board."""
     for ats, slug in find_boards_on_website(website, fetch):
@@ -2276,6 +2324,9 @@ def main(argv=None) -> int:
     y.add_argument("--out", type=Path, default=Path("companies_yc.toml"))
     y.add_argument("--if-older-than", type=int, metavar="DAYS")
     sub.add_parser("check-model", help="send one sample posting to the model to confirm the API key works")
+    u = sub.add_parser("unresolved", help="say why each named company has no job board on record")
+    u.add_argument("--config", type=Path, default=Path("companies.toml"))
+    u.add_argument("--state", type=Path, default=Path(".jobwatch/state.json"))
     l = sub.add_parser("learned", help="print learned companies as companies.toml entries")
     l.add_argument("--state", type=Path, default=Path(".jobwatch/state.json"))
     a = ap.parse_args(argv)
@@ -2286,6 +2337,18 @@ def main(argv=None) -> int:
 
     if a.cmd == "check-model":
         return check_model()
+
+    if a.cmd == "unresolved":
+        cfg = tomllib.loads(a.config.read_text())
+        found = explain_unresolved(load_companies(cfg, a.config.parent), load_state(a.state), fetch_text)
+        groups: dict[str, list[str]] = {}
+        for name, why in found:
+            groups.setdefault(why, []).append(name)
+        print(f"{len(found)} named compan{'y' if len(found) == 1 else 'ies'} without a job board on record:\n")
+        for why, names in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0])):
+            print(f"{why}: {len(names)}")
+            print("  " + ", ".join(names) + "\n")
+        return 0
 
     if a.cmd == "import-yc":
         last = generated_date(a.out)

@@ -1760,3 +1760,34 @@ def test_probe_never_guesses_teamtailor_by_name():
         seen.append(url); return None
     jw.probe("Acme Bio", fetch)
     assert seen and not any("teamtailor" in u for u in seen)
+
+
+# --------------------------------------------------------------------------- unresolved companies
+
+def test_unresolved_companies_get_a_reason():
+    pages = {"https://a.example": '<a href="/careers">Careers</a>', "https://a.example/careers": '<a href="https://acme.bamboohr.com/jobs">Jobs</a>',
+             "https://b.example": "<p>Hello</p>"}
+    def fetch(url):
+        if "c.example" in url: raise OSError("down")
+        return pages.get(url.rstrip("/"))
+    companies = [{"name": "A", "website": "https://a.example"}, {"name": "B", "website": "https://b.example"},
+                 {"name": "C", "website": "https://c.example"}, {"name": "D"}, {"name": "E", "ats": "ashby", "slug": "e"}]
+    state = {"resolved": {"E": {"ats": "ashby", "slug": "e"}}}
+    assert jw.explain_unresolved(companies, state, fetch) == [
+        ("A", "careers page uses bamboohr"), ("B", "no careers page found"),
+        ("C", "website did not answer"), ("D", "no website in the config")]
+
+
+def test_unresolved_careers_page_without_a_known_system_and_the_cli(monkeypatch, tmp_path, capsys):
+    pages = {"https://f.example": '<a href="/jobs">Jobs</a>', "https://f.example/jobs": "<p>Email us your CV</p>"}
+    fetch = lambda url: pages.get(url.rstrip("/"))
+    companies = [{"name": "F", "website": "https://f.example"}, {"name": "G", "website": "https://g.example"}]
+    state = {"resolved": {"G": {"ats": None, "checked": "2026-11-17"}}}
+    assert jw.explain_unresolved(companies, state, fetch) == [
+        ("F", "careers page has no known job system"), ("G", "website did not answer")]
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[[company]]\nname = "F"\nwebsite = "https://f.example"\n')
+    monkeypatch.setattr(jw, "fetch_text", fetch)
+    assert jw.main(["unresolved", "--config", str(cfg), "--state", str(tmp_path / "none.json")]) == 0
+    out = capsys.readouterr().out
+    assert "careers page has no known job system: 1" in out and "F" in out

@@ -17,6 +17,8 @@ There's no "search all companies" endpoint on any of these systems; each company
 
 To find a named or YC company's job board, jobwatch reads its website (homepage, then up to three careers pages, then `/careers` and `/jobs`) and picks out links to a job board; only if there are none does it guess from the name. Results are cached, and a cached board that later disappears is detected again. The same role found through several sources is reported once.
 
+`python jobwatch.py unresolved` explains, for each named company with no board on record, why: no website in the config, a website that did not answer, no careers page found, a careers page on a system jobwatch can't read (iCIMS, BambooHR, Jobvite and others, named), or a careers page with no job system it recognises.
+
 Coverage is broad but not complete: companies on their own careers pages (or iCIMS, Taleo and similar) aren't reachable, and Common Crawl doesn't capture every board.
 
 ## Run locally
@@ -29,6 +31,7 @@ python jobwatch.py probe "Owkin" "Cradle"   # find a company's ATS + slug
 python jobwatch.py import-yc            # refresh companies_yc.toml
 python jobwatch.py learned              # learned companies, as companies.toml entries
 python jobwatch.py check-model          # confirm the model key works (one call)
+python jobwatch.py unresolved           # why each named company has no job board on record
 python -m pytest                        # offline tests
 ```
 
