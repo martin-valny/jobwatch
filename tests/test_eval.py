@@ -1,4 +1,5 @@
 """The labelled roles in eval/ scored by the rules, offline. Model mode is exercised with a fake reader."""
+import json
 import sys
 from pathlib import Path
 
@@ -53,3 +54,37 @@ def test_a_failed_reading_leaves_the_rule_group(monkeypatch):
 def test_model_mode_without_a_client_exits_2(monkeypatch, capsys):
     monkeypatch.setattr(ev.jw, "make_client", lambda: None)
     assert ev.main(["model"]) == 2 and "ANTHROPIC_API_KEY" in capsys.readouterr().err
+
+
+def test_roles_the_rules_do_not_send_are_never_read(monkeypatch):
+    roles = ev.load_roles()[:6]
+    skip = ev.job_of(roles[0]).verdict
+    monkeypatch.setattr(ev.jw, "READ_VERDICTS", ev.jw.READ_VERDICTS - {skip})
+    seen = []
+    monkeypatch.setattr(ev.jw, "ask_model", lambda job, client: seen.append(job.id))
+    readings = ev.read_all(roles, client=object(), workers=1)
+    skipped = {r["n"] for r in roles if ev.job_of(r).verdict == skip}
+    assert skipped and not skipped & set(readings)
+    assert len(seen) == len(roles) - len(skipped)
+
+
+def test_model_run_counts_failures_and_compares_groups_across_readings(monkeypatch, tmp_path, capsys):
+    roles = ev.load_roles()[:5]
+    calls = {"n": 0}
+    def answer(job, client):
+        calls["n"] += 1
+        if job.id == roles[0]["id"]:
+            raise RuntimeError("connection reset")          # a call that fails mid-run
+        reading = calls["n"] <= len(roles)                     # first reading: Europe-wide; second: US
+        kind = "europe_wide" if reading else "us_canada"
+        return {"where_kind": kind, "countries": [], "basis": "stated", "where": "", "employment": "unstated",
+                "quote": job.title}
+    monkeypatch.setattr(ev.jw, "ask_model", answer)
+    ev.run_model(roles, 2, client=object(), out_dir=tmp_path)
+    out = capsys.readouterr().out
+    assert out.count("not read: 1") == 2
+    files = sorted(tmp_path.glob("*.json"))
+    assert len(files) == 2
+    saved = [json.loads(f.read_text(encoding="utf-8"))["groups"] for f in files]
+    moved = sum(saved[0][str(r["n"])] != saved[1][str(r["n"])] for r in roles)
+    assert moved >= 1 and f"same group in every reading: {5 - moved} of 5" in out
