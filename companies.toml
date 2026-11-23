@@ -42,18 +42,21 @@ bio_hints = [
   "healthcare", "patient", "medic(al|ine)", "neuroscien",
 ]
 
-# Which groups to report. Remote roles are sorted by where the work may be done:
+# Remote roles are sorted by where the work may be done, and every group is reported, in this order:
 #   europe-remote     Europe-wide, EMEA, worldwide, or Czechia named
-#   europe-partial    three or more European countries listed, Czechia not among them (verify)
 #   remote-unclear    no region stated (ask the recruiter)
-#   country-remote    limited to one or two other European countries, e.g. "Remote, Germany" (hidden by default)
-#   us-remote         US or Canada, or US-only wording (hidden by default)
-#   elsewhere-remote  another named region, e.g. "Remote - India" (hidden by default)
-#   europe-onsite     European office, not flagged remote (hidden by default)
-#   not-open          read by the model as not open to Czechia (hidden by default; the report counts them)
-#   flag-only         only Ashby's isRemote flag says remote, and the location is an office (hidden by default:
-#                     that flag also comes with hybrid and office roles)
-verdicts = ["europe-remote", "europe-partial", "remote-unclear"]
+#   europe-partial    three or more European countries listed, Czechia not among them
+#   country-remote    limited to one or two other European countries, e.g. "Remote, Germany" (the country is shown)
+#   us-remote         US or Canada, or US-only wording
+#   elsewhere-remote  another named region, e.g. "Remote - India"
+#   office-required   listed as remote, but the model read the posting as needing an office
+# Not reported unless added: europe-onsite (European office, not flagged remote) and flag-only (only Ashby's
+# isRemote flag says remote and the location is an office; that flag also comes with hybrid and office roles).
+verdicts = ["europe-remote", "remote-unclear", "europe-partial", "country-remote", "us-remote", "elsewhere-remote",
+            "office-required"]
+# Only new roles in these groups open an issue (and so an email). New roles in the other groups are listed too,
+# and stay "new" until the next issue goes out, so nothing passes unseen.
+notify = ["europe-remote", "remote-unclear", "europe-partial"]
 
 # Application forms: some companies say where a role may be done only on the form ("Preferred Location: ... EU
 # Remote"). For matching roles the rules could not place in Europe, jobwatch looks once at the form's location
@@ -62,8 +65,8 @@ verdicts = ["europe-remote", "europe-partial", "remote-unclear"]
 enabled = true
 max_fetches = 300
 
-# Model reading: a small Claude model reads each new, title-matched role once and says whether someone living
-# in Czechia could take it, quoting the sentence it relied on. Needs ANTHROPIC_API_KEY (and `pip install
+# Model reading: a small Claude model reads each new, title-matched remote role once, says where the work may be
+# done (naming the places) and quotes the sentence it relied on; the role is then placed by those places. Needs ANTHROPIC_API_KEY (and `pip install
 # anthropic`); without it the rules above decide alone. max_reads limits the calls per run; roles over the
 # limit keep their rule-based sorting.
 [model]

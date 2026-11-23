@@ -122,3 +122,25 @@ two default groups keep their headings; `europe-partial` gets its own heading be
 - The repo is public, so saved model answers (verdicts and quoted sentences from public postings) are public
   too. No private data is involved.
 - An Anthropic API key has to be created and added as the `ANTHROPIC_API_KEY` secret; this is the only cost.
+
+## Addendum, 2026-11-23: changes after testing on live roles
+
+Decided with Martin after a test on 78 labelled live roles:
+
+- **The model names places; the code sorts them.** The model returns a kind of place limit, the places the posting
+  names, whether that is stated or implied, and a quote. `apply_reading` turns the places into a group with the
+  same place tables as the rules. This replaced the yes / no / unclear answer, which missed 2 of 12 open roles.
+- **Every remote group is reported**, ordered by where the work may be done, with a "where" line. The `not-open`
+  group is gone; a role the model reads as needing an office goes to `office-required`.
+- **Only new roles in the `notify` groups open an issue.** Roles are marked as seen only on a run that notifies,
+  so a new role in another group is listed again with the next issue instead of passing unseen.
+- **US and elsewhere roles are read by the model too**, since they are now reported and one open role was found
+  among them.
+- **Application forms** (Ashby, Greenhouse) are read for a location-preference question; its choices count as
+  extra location entries.
+
+Test result with the final prompt, two readings of the same 78 roles: all 12 open roles reached the top group in
+both; the top group held 16 and 18 roles, of which 1 and 2 were closed and 3 and 4 unclear, each carrying a
+`verify` line; 72 of 78 roles landed in the same group both times. The model was run through the Claude Code
+command line with the production prompt and schema, not through the API, and the answer key was made by another
+Claude model, with disagreements checked by hand.

@@ -58,6 +58,7 @@ class Job:
     slug: str = ""  # the board the role came from
     form: list[str] = field(default_factory=list)  # location choices on the application form (see fetch_form)
     verify: str = ""  # a note for the report when a person should check the posting
+    where: str = ""  # where the remote work may be done, in words, for the report
     reading: dict | None = None  # the model's answer, once applied (see apply_reading)
     remote_weak: bool = False  # only a flag that is known to over-report (Ashby's isRemote) says remote
 
@@ -493,16 +494,43 @@ SCOPE_VERDICT = {
 }
 VERDICTS = {
     "europe-remote": "Remote, with a Europe signal",
-    "europe-partial": "Remote, several European countries listed (verify: Czechia not named)",
     "remote-unclear": "Remote, region unclear (ask the recruiter)",
+    "europe-partial": "Remote, several European countries listed (verify: Czechia not named)",
     "country-remote": "Remote, limited to one or two other countries",
-    "europe-onsite": "European office, not flagged remote",
-    "flag-only": "Remote flag only, office location (verify)",
     "us-remote": "Remote, US or Canada",
     "elsewhere-remote": "Remote, outside Europe and the US",
-    "not-open": "Read as not open to Czechia",
+    "office-required": "Listed as remote, but the posting requires an office",
+    "europe-onsite": "European office, not flagged remote",
+    "flag-only": "Remote flag only, office location (verify)",
     "other": "Other",
 }
+# Every group a remote role can land in is reported; only new roles in NOTIFY_VERDICTS open an issue.
+REMOTE_VERDICTS = ["europe-remote", "remote-unclear", "europe-partial", "country-remote", "us-remote",
+                   "elsewhere-remote", "office-required"]
+NOTIFY_VERDICTS = ["europe-remote", "remote-unclear", "europe-partial"]
+
+
+def _scope_of(regions: set[str]) -> str:
+    countries = regions - {"wide", "cz", "us", "elsewhere"}
+    if regions & {"wide", "cz"}:
+        return "europe-wide"
+    if len(countries) >= 3:
+        return "europe-multi"
+    if countries:
+        return "europe-single"
+    if "us" in regions:
+        return "us"
+    if "elsewhere" in regions:
+        return "elsewhere"
+    return "none"
+
+
+def _where_words(scope: str, regions: set[str]) -> str:
+    """The scope in words for the report; empty when the heading already says it all."""
+    countries = sorted(regions - {"wide", "cz", "us", "elsewhere"})
+    if scope in ("europe-multi", "europe-single"):
+        return ", ".join(c.title() for c in countries)
+    return "US or Canada" if scope == "us" else ""
 
 
 def _hit(rx: re.Pattern, s: str) -> str | None:
@@ -608,7 +636,7 @@ def classify(job: Job) -> Job:
     elif (hint := _hit(EUROPE_HINT, text)): r.append(f"description hints at Europe ('{hint}', not counted)")
     if us_txt: r.append(f"description has US-only wording '{us_txt}'")
 
-    job.scope, job.verify, job.reading = "none", "", None
+    job.scope, job.verify, job.reading, job.where = "none", "", None, ""
     if remote_weak_only:
         r.append("only Ashby's remote flag says remote, and the location is an office")
         job.verdict = "flag-only"
@@ -616,6 +644,7 @@ def classify(job: Job) -> Job:
         job.scope, regions, job.verify = _scope(job, eu_txt, us_txt)
         r.append(f"scope: {job.scope}" + (f" ({', '.join(sorted(regions))})" if regions else ""))
         job.verdict = SCOPE_VERDICT[job.scope]
+        job.where = _where_words(job.scope, regions)
     elif any(entry_regions(e) - {"us", "elsewhere"} for e in split_locations(job.locations)):
         job.verdict = "europe-onsite"
     else:
@@ -719,33 +748,73 @@ MODEL = "claude-haiku-5-5"
 MAX_POSTING_CHARS = 12000
 # Rule verdicts worth a second opinion. country-remote is included so the model can rescue roles the rules
 # judged too strictly; US and elsewhere roles are not read.
-READ_VERDICTS = {"europe-remote", "europe-partial", "remote-unclear", "country-remote"}
+READ_VERDICTS = {"europe-remote", "europe-partial", "remote-unclear", "country-remote", "us-remote",
+                 "elsewhere-remote"}
+# The model says what kind of place limit the posting has and names the places; apply_reading sorts those places
+# with the same tables as the rules. Tested on 78 labelled live roles (see docs/superpowers/specs).
 READ_SCHEMA = {
     "type": "object",
     "properties": {
-        "remote": {"type": "boolean"},
+        "where_kind": {"type": "string", "enum": ["czechia_named", "europe_wide", "worldwide", "listed_countries",
+                                                   "us_canada", "other_region", "office_only", "unstated"]},
+        "countries": {"type": "array", "items": {"type": "string"}},
+        "basis": {"type": "string", "enum": ["stated", "implied"]},
         "where": {"type": "string"},
-        "czechia": {"type": "string", "enum": ["yes", "no", "unclear"]},
         "employment": {"type": "string", "enum": ["local_entity", "employer_of_record", "contractor", "unstated"]},
         "quote": {"type": "string"},
     },
-    "required": ["remote", "where", "czechia", "employment", "quote"],
+    "required": ["where_kind", "countries", "basis", "where", "employment", "quote"],
     "additionalProperties": False,
 }
 READ_PROMPT = """\
-You read one job posting and decide whether a person who lives in the Czech Republic, is an EU citizen, and
-will not relocate could take the job.
+You read one job posting and report where a person may live while doing the job. Report only what the posting
+says; do not guess from what you know about the company.
 
-Answer "yes" only if the posting states the job can be done remotely from the Czech Republic: it names Czechia,
-or says Europe, the EU, EMEA or worldwide without excluding it. Answer "no" if the job needs presence in an
-office, or limits where the person may live to places that do not include the Czech Republic (for example a
-list of countries, "US only", or a required work permit for another country). Answer "unclear" if the posting
-does not say where the person may live. A time-zone requirement alone is not a location limit.
+Work in two steps.
 
-"quote" must be one sentence or phrase copied exactly from the posting that your answer rests on. If nothing in
-the posting supports an answer, answer "unclear" and quote the closest sentence about location.
+Step 1. Is this particular role remote? It is remote if the Locations line or the application-form choices say
+"remote", or a sentence in the posting says this role can be done remotely. A general statement about the company
+("we are remote-first", "flexible working") does not make the role remote when its Locations line names only
+offices or cities. Hybrid with required office days is not remote.
+
+Step 2. If it is remote, from where? Use the most specific statement, in this order:
+  a. a sentence about where the person may or must live or be based, or which country's work authorisation this
+     role needs;
+  b. the places on the Locations line and in the application-form choices;
+  c. nothing: the posting does not say.
+A sentence that only says the role is remote ("this position can be remote") does not replace the places on the
+Locations line: "USA - Remote" plus "this position can be remote" is remote in the United States.
+
+Then pick exactly one "where_kind":
+- "listed_countries": remote, but only from the countries, states or cities the posting names. Put each named
+  place in "countries", using the posting's own names. Never add a place the posting does not name.
+- "europe_wide": remote from anywhere in Europe, the EU or EMEA.
+- "worldwide": remote from anywhere, with no region limit.
+- "us_canada": remote within the United States and/or Canada only, or US work authorisation is required for this role.
+- "other_region": remote within another region only (for example LATAM, APAC, India, Vietnam).
+- "office_only": step 1 says the role is not remote. Put the office places in "countries".
+- "unstated": the role is remote, but neither a sentence nor the Locations line says from where (for example the
+  only location is "Remote", or only a time zone is given).
+- "czechia_named": use this only when the words "Czech Republic", "Czechia", "Prague" or "Brno" appear in the
+  posting as a place this role can be done remotely from.
+
+Particular cases:
+- If remote work is tied to a list of countries and "Europe" also appears as a separate location entry, choose
+  "listed_countries" and set "basis" to "implied".
+- "Europe" or "EMEA" with a condition ("where we have an entity", "as long as we have a work location") is still
+  "europe_wide", with "basis" "implied".
+- A work-authorisation sentence about the country of the role ("must be authorised to work in the UK") limits the
+  role to that country. A generic line ("authorised to work in the location you apply for") does not.
+- A time-zone requirement alone is not a location limit and names no country.
+- If the posting says remote is possible for people "elsewhere", or that people outside the main country can be
+  engaged (for example as contractors), with no region limit, choose "worldwide" with "basis" "implied".
+
+"basis" is "stated" when the posting says it outright, and "implied" when you had to infer it or the posting conflicts.
 "where" is a few words naming where the person may live, in the posting's own terms.
+"employment" is how people outside the company's home country are engaged, if the posting says.
+"quote" is the one sentence or phrase, copied exactly from the posting or its Locations line, that your answer rests on.
 """
+_KIND_REGIONS = {"europe_wide": {"wide"}, "worldwide": {"wide"}, "us_canada": {"us"}, "other_region": {"elsewhere"}}
 
 
 def make_client():
@@ -809,31 +878,41 @@ def quote_found(quote: str, job: Job) -> bool:
     return len(q) >= 5 and q in _norm(_posting(job, cut=False))
 
 
+def reading_scope(reading: dict) -> str:
+    """Where the model says the work may be done: "office" for a role that is not remote, otherwise a scope as in
+    classify, worked out from the places the model named with the same tables as the rules."""
+    kind, places = reading["where_kind"], [str(p) for p in reading.get("countries") or []]
+    if kind == "office_only":
+        return "office"
+    regions = set(_KIND_REGIONS.get(kind, set()))
+    for p in places:
+        regions |= entry_regions(p)
+    if kind == "czechia_named" and CZECH.search(" ".join(places + [reading["quote"]]).lower()):
+        regions.add("cz")                    # believed only when a Czech place is actually in the answer
+    if places and not regions:
+        regions.add("elsewhere")             # a named place we don't know: not Europe-wide, not unstated
+    return _scope_of(regions)
+
+
 def apply_reading(job: Job, reading: dict | None) -> Job:
-    """Adjust a rule verdict with the model's reading. A reading whose quote is not in the posting is ignored,
-    and a role is never hidden when the rules and the model disagree about a role the rules put in the top group."""
+    """Place a role by the model's reading. A reading whose quote is not in the posting is ignored. A role the
+    rules put in the top group is never moved down by the model, only flagged."""
     if not reading or not quote_found(reading.get("quote", ""), job):
         return job
     job.reading = reading
-    answer = reading["czechia"]
-    if not reading["remote"] and answer != "no":   # "not remote" against rules that found it remote: don't hide on that
-        answer = "unclear"
-    job.reasons = job.reasons + [f"model: {answer}, {reading['where']}, {reading['employment'].replace('_', ' ')}: "
-                                 f"\"{reading['quote']}\""]
-    disagree, unsure = "rules and model disagree; check the posting", "model could not tell; check the posting"
-    v = job.verdict
-    if v == "europe-remote":
-        if answer != "yes":
-            job.verify = disagree if answer == "no" else unsure
-    elif v in ("europe-partial", "remote-unclear"):
-        if answer == "yes":
-            job.verdict = "europe-remote"
-        elif answer == "no":
-            job.verdict = "not-open"
-        else:
-            job.verify = unsure
-    elif v == "country-remote" and answer == "yes":
-        job.verdict, job.verify = "europe-remote", disagree
+    scope = reading_scope(reading)
+    verdict = "office-required" if scope == "office" else SCOPE_VERDICT[scope]
+    job.reasons = job.reasons + [f"model: {reading['where']} ({reading['basis']}), "
+                                 f"{reading['employment'].replace('_', ' ')}: \"{reading['quote']}\""]
+    was = job.verdict
+    if was == "europe-remote" and verdict != "europe-remote":
+        job.verify = f"the model reads it as \"{VERDICTS[verdict].lower()}\"; check the posting"
+        return job
+    job.verdict, job.where = verdict, reading["where"]
+    if verdict == "europe-remote" and was == "country-remote":
+        job.verify = "rules and model disagree; check the posting"
+    elif verdict == "europe-remote" and reading["basis"] == "implied":
+        job.verify = "inferred by the model, not stated outright; check the posting"
     return job
 
 
@@ -1492,7 +1571,8 @@ def collect(boards, fetch=fetch_text, workers: int = 16):
 def _verdict_groups(jobs: list[Job], level: str) -> list[str]:
     out = []
     for v, label in VERDICTS.items():
-        group = sorted((j for j in jobs if j.verdict == v), key=lambda j: (j.company.lower(), j.title))
+        group = sorted((j for j in jobs if j.verdict == v),
+                       key=lambda j: (j.where.lower() if v == "country-remote" else "", j.company.lower(), j.title))
         if not group:
             continue
         out += [f"{level} {label}", ""]
@@ -1501,6 +1581,8 @@ def _verdict_groups(jobs: list[Job], level: str) -> list[str]:
             out.append(f"- **[{j.title}]({j.url})**, {j.company} · {'; '.join(j.locations) or 'no location'}{posted}")
             if j.reasons:
                 out.append(f"  - why: {'; '.join(j.reasons)}")
+            if j.where:
+                out.append(f"  - where: {j.where}")
             if j.verify:
                 out.append(f"  - verify: {j.verify}")
             if j.bio:
@@ -1558,7 +1640,9 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     bio_hints = [re.compile(p, re.I) for p in f.get("bio_hints", [])]
     stu = cfg.get("students", {})
     languages = set(f.get("languages", []))
-    wanted = set(f.get("verdicts", ["europe-remote", "europe-partial", "remote-unclear"]))
+    wanted = set(f.get("verdicts", REMOTE_VERDICTS))
+    # New roles in these groups open the issue; the rest are listed and wait for the next one.
+    notify = set(f.get("notify") or (f["verdicts"] if "verdicts" in f else NOTIFY_VERDICTS))
     disc_cfg = cfg.get("discovery", {})
     vc_cfg = cfg.get("vc_boards", {})
     workers = int(cfg.get("settings", {}).get("max_workers", 16))
@@ -1727,10 +1811,8 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
 
     matches = [judge(j) for j in title_hits if id(j) not in student_ids]
     flag_only = sum(1 for j in matches if j.verdict == "flag-only") if "flag-only" not in wanted else 0
-    not_open = sum(1 for j in matches if j.verdict == "not-open") if "not-open" not in wanted else 0
     matches = [j for j in matches if j.verdict in wanted and (not languages or language_ok(j, languages))]
     new = [j for j in matches if is_new(j)]
-    mark_seen(matches)
 
     # Broader matches: titles that only the looser `broad_titles` list accepts. Reported in their own
     # section; they don't teach new companies. Newest first, at most broad_max new ones per run (the
@@ -1738,8 +1820,6 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     strict = {id(j) for j in title_hits} | student_ids
     broad_matches = [judge(j) for j in by_url.values()
                      if broad_include and id(j) not in strict and title_matches(j.title, broad_include, exclude)]
-    if "not-open" not in wanted:
-        not_open += sum(1 for j in broad_matches if j.verdict == "not-open")
     broad_matches = [j for j in broad_matches if j.verdict in wanted and (not languages or language_ok(j, languages))]
     for j in broad_matches:
         j.bio = bio_connection(j, bio_hints) if bio_hints else []
@@ -1752,7 +1832,6 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     else:
         broad_shown, broad_left = broad_new[:broad_max], max(0, len(broad_new) - broad_max)
         broad_count = len(broad_shown)
-    mark_seen(broad_shown)
 
     students_new = sorted((j for j in students_all if is_new(j)), key=lambda j: j.posted or "", reverse=True)
     stu_max = int(stu.get("max", 50))
@@ -1762,7 +1841,15 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     else:
         students_shown, students_left = students_new[:stu_max], max(0, len(students_new) - stu_max)
         students_count = len(students_shown)
-    mark_seen(students_shown)
+    # Roles are marked as seen only on a run that notifies (or lists everything), so a new role in a group that
+    # doesn't notify is not lost: it stays "new" and is listed again with the next notification.
+    # Student roles have their own filter (including on-site ones near home), so each new one notifies.
+    fresh = new + [j for j in broad_shown if is_new(j)]
+    notify_count = sum(1 for j in fresh if j.verdict in notify) + sum(1 for j in students_shown if is_new(j))
+    if show_all or notify_count:
+        mark_seen(matches)
+        mark_seen(broad_shown)
+        mark_seen(students_shown)
     save_state(state_path, state)
 
     shown = matches if show_all else new
@@ -1774,10 +1861,6 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         discovery_line = (discovery_line + " " if discovery_line else "") + f"Model read {_n(reader.read, 'role')}." + (
             f" {reader.unread} were not read (a failed call or the per-run limit); they keep their rule-based "
             f"sorting." if reader.unread else "")
-    if not_open:
-        discovery_line = (discovery_line + " " if discovery_line else "") + (
-            f"{_n(not_open, 'role')} read as not open to Czechia {'is' if not_open == 1 else 'are'} hidden. "
-            f"Add \"not-open\" to verdicts to see {'it' if not_open == 1 else 'them'}.")
     if no_package:
         discovery_line = (discovery_line + " " if discovery_line else "") + (
             "ANTHROPIC_API_KEY is set but the anthropic package could not be loaded, so roles were sorted by "
@@ -1790,7 +1873,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
                     broad_shown, broad_left, students_shown, students_left)
     if out:
         out.write_text(report)
-    return report, len(new) + broad_count + students_count
+    return report, notify_count
 
 
 def _safe(fn, *args):

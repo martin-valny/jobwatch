@@ -78,24 +78,29 @@ These roles appear only in this section, are capped at `max` new ones per run (n
 
 ## How roles are sorted
 
-Remote roles are sorted by where the work may be done, read from each location entry and the description:
+Remote roles are sorted by where the work may be done, read from each location entry, the description, the
+application form and (with a key) the model reading. Every group is reported, in this order:
 
-- **Remote, with a Europe signal**: Europe-wide, EU, EMEA, worldwide or anywhere, or Czechia named.
-- **Remote, several European countries listed**: three or more countries, Czechia not among them. Worth checking.
-- **Remote, region unclear**: remote with nothing about region. Worth one email asking whether they can hire in Czechia.
+1. **Remote, with a Europe signal**: Europe-wide, EU, EMEA, worldwide or anywhere, or Czechia named.
+2. **Remote, region unclear**: remote with nothing about region. Worth one email asking whether they can hire in Czechia.
+3. **Remote, several European countries listed**: three or more countries, Czechia not among them.
+4. **Remote, limited to one or two other countries**: such as "Remote, Germany"; sorted by country.
+5. **Remote, US or Canada**: including wording like "authorized to work in the United States".
+6. **Remote, outside Europe and the US**: such as "Remote - India".
+7. **Listed as remote, but the posting requires an office**: placed here by the model reading.
 
-Hidden by default (add the name to `verdicts` to see them):
+Each role has a "why" line with the matched phrases and, where it helps, a "where" line naming the places and a
+"verify" line when something should be checked by hand.
 
-- `country-remote`: limited to one or two other European countries, such as "Remote, Germany".
-- `us-remote`: US or Canada, or wording like "authorized to work in the United States", which outranks any European place.
-- `elsewhere-remote`: another named region, such as "Remote - India".
-- `europe-onsite`: a European office, not flagged remote.
-- `flag-only`: only Ashby's remote flag says remote and the location is an office.
+Only new roles in the groups listed under `notify` in `companies.toml` (the first three by default) open an issue.
+New roles in the other groups are in the report as well, and stay "new" until the next issue goes out, so they
+are not lost on a day without one. `verdicts` chooses which groups are reported at all; `europe-onsite` (a
+European office, not flagged remote) and `flag-only` (only Ashby's remote flag says remote and the location is an
+office) are left out unless you add them.
 
 A "Remote" entry is tied to the place named in the same entry: "Finland; Remote (US)" is remote in the US. A bare
-"Remote" next to a European office leaves the region unclear. Each role lists the matched phrases and the scope
-under "why", so you can see what drove the call. It's keyword matching, so expect the occasional misread.
-
+"Remote" next to a European office leaves the region unclear. The rules are keyword matching, so expect the
+occasional misread; the model reading is there to catch those.
 
 ## Application-form location choices
 
@@ -110,20 +115,24 @@ ignored. A failed lookup changes nothing. `enabled = false` under `[forms]` turn
 
 ## Model reading
 
-Keyword rules can't read "we hire through an employer of record in most EU countries". So each new role that
-passes the title filter and is remote in Europe, in one or two European countries, or with no region stated is
-read once by a small Claude model (`claude-haiku-5-5`), which answers whether someone living in Czechia could
-take it and quotes the sentence it relied on.
+Keyword rules can't read "we hire through an employer of record in most EU countries". So each new remote role
+that passes the title filter is read once by a small Claude model (`claude-haiku-5-5`). It says what kind of place
+limit the posting has (Europe-wide, worldwide, a list of countries, US/Canada, another region, office only, or
+not stated), names the places, says whether that is stated or only implied, and quotes the sentence it relied on.
+jobwatch then places the role by those places, using the same place tables as the rules.
 
-- The answer and its quote appear on the role's "why" line (`model: yes, ...`).
-- A quote that is not in the posting discards the answer; the rules decide.
-- "yes" moves a role into **Remote, with a Europe signal**; "no" moves an unclear or several-countries role to
-  the hidden `not-open` group. A role the rules put in the top group is never hidden: if the model disagrees or
-  can't tell, the role gets a `verify:` line instead.
+- The reading and its quote appear on the role's "why" line (`model: ...`), and the place on its "where" line.
+- A quote that is not in the posting discards the reading; the rules decide.
+- A role the rules put in the top group is never moved down by the model. If the model disagrees, the role gets a
+  `verify:` line. A role the model moves into the top group on an inference also gets one.
 - Answers are saved in `.jobwatch/state.json`, so a role is read once. At most `max_reads` calls are made per run,
   failed ones included; after three failures in a row the run stops asking, and after three failed attempts a
-  role is left to the rules. The report says how many roles were not read and how many the model hid.
+  role is left to the rules. The report says how many roles were not read.
 - Postings without a description (SmartRecruiters) are not read.
+
+On a test of 78 real roles with hand-checked answers, rules plus model found all 12 roles open to Czechia. The
+model's answer changes between readings on a few ambiguous postings, so treat a `verify:` line as a prompt to
+open the posting.
 
 To turn it on, create an Anthropic API key and add it as the repository secret `ANTHROPIC_API_KEY` (Settings →
 Secrets and variables → Actions). Locally: `pip install anthropic` and set `ANTHROPIC_API_KEY`. Without a key, or

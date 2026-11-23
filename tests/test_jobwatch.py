@@ -1008,8 +1008,13 @@ class FakeClient:
 
 
 POSTING = "We are remote-first. You can work from any EU country through our employer of record."
-YES = {"remote": True, "where": "any EU country", "czechia": "yes", "employment": "employer_of_record",
-       "quote": "You can work from any EU country through our employer of record."}
+YES = {"where_kind": "europe_wide", "countries": [], "basis": "stated", "where": "any EU country",
+       "employment": "employer_of_record", "quote": "You can work from any EU country through our employer of record."}
+
+
+def reading(kind, countries=(), basis="stated", quote="We are remote-first.", where="somewhere"):
+    return {"where_kind": kind, "countries": list(countries), "basis": basis, "where": where,
+            "employment": "unstated", "quote": quote}
 
 
 def read_job(locations=("Remote",), text=POSTING, flag=None):
@@ -1045,24 +1050,44 @@ def test_quote_must_appear_in_the_posting():
     assert not jw.quote_found("", j)
 
 
-def test_apply_reading_table():
+def test_reading_places_a_role_by_where_it_may_be_done():
     def after(locations, answer, flag=None):
         j = jw.apply_reading(read_job(locations, flag=flag), answer)
         return j.verdict, bool(j.verify)
-    no = {**YES, "czechia": "no", "quote": "We are remote-first."}
-    unsure = {**YES, "czechia": "unclear", "quote": "We are remote-first."}
+    # the model names the places; the same place tables as the rules sort them
     assert after(["Remote"], YES) == ("europe-remote", False)
-    assert after(["Remote"], no) == ("not-open", False)
-    assert after(["Remote"], unsure) == ("remote-unclear", True)
-    assert after(["Remote, Germany"], YES) == ("europe-remote", True)           # rules disagreed: verify
-    assert after(["Remote, Germany"], no) == ("country-remote", False)
-    assert after(["Remote, Europe"], no) == ("europe-remote", True)             # never dropped on disagreement
-    assert after(["Remote", "Spain", "Italy", "Poland"], no, flag=True) == ("not-open", False)
-    assert after(["Remote"], {**YES, "remote": False}) == ("remote-unclear", True)   # contradicts itself: verify
-    assert after(["Remote"], {**YES, "quote": "Invented sentence."}) == ("remote-unclear", False)   # discarded
+    assert after(["Remote"], reading("worldwide")) == ("europe-remote", False)
+    assert after(["Remote"], reading("listed_countries", ["Americas", "EMEA"])) == ("europe-remote", False)
+    assert after(["Remote"], reading("listed_countries", ["Cyprus", "Czech Republic"])) == ("europe-remote", False)
+    assert after(["Remote"], reading("listed_countries", ["UK", "Spain", "Germany"])) == ("europe-partial", False)
+    assert after(["Remote"], reading("listed_countries", ["Germany"])) == ("country-remote", False)
+    assert after(["Remote"], reading("us_canada")) == ("us-remote", False)
+    assert after(["Remote"], reading("listed_countries", ["NYC", "San Francisco, CA"])) == ("us-remote", False)
+    assert after(["Remote"], reading("other_region", ["Vietnam"])) == ("elsewhere-remote", False)
+    assert after(["Remote"], reading("listed_countries", ["Kazakhstan"])) == ("elsewhere-remote", False)   # named, unknown
+    assert after(["Remote"], reading("office_only", ["London"])) == ("office-required", False)
+    assert after(["Remote"], reading("unstated")) == ("remote-unclear", False)
+    # inferred, not stated: shown where the model puts it, with a note
+    assert after(["Remote"], reading("worldwide", basis="implied")) == ("europe-remote", True)
+    # the model may promote a role the rules tied to one country, with a note
+    assert after(["Remote, Germany"], YES) == ("europe-remote", True)
+    assert after(["Remote, Germany"], reading("listed_countries", ["Germany"])) == ("country-remote", False)
+    # a role the rules put in the top group is never moved down by the model, only flagged
+    assert after(["Remote, Europe"], reading("us_canada")) == ("europe-remote", True)
+    assert after(["Remote, Europe"], reading("office_only", ["London"])) == ("europe-remote", True)
+    # a claim of "Czechia named" needs a Czech place in what the model returned
+    assert after(["Remote"], reading("czechia_named", ["Vietnam"], quote="We are remote-first.")) == ("elsewhere-remote", False)
+    # nothing usable: the rules stand
+    assert after(["Remote"], {**YES, "quote": "Invented sentence."}) == ("remote-unclear", False)
     assert after(["Remote"], None) == ("remote-unclear", False)
     j = jw.apply_reading(read_job(), YES)
-    assert j.reading == YES and any("employer of record" in r for r in j.reasons)
+    assert j.reading == YES and any("employer of record" in r for r in j.reasons) and j.where == "any EU country"
+
+
+def test_rules_alone_also_say_where():
+    assert jw.classify(jw.Job("c", "ashby", "1", "t", ["Remote, Germany", "Remote - Poland"], None, "u", "x")).where == "Germany, Poland"
+    assert jw.classify(jw.Job("c", "ashby", "1", "t", ["Remote - US"], None, "u", "x")).where == "US or Canada"
+    assert jw.classify(jw.Job("c", "ashby", "1", "t", ["Remote"], None, "u", "x")).where == ""
 
 
 import pytest
@@ -1081,7 +1106,7 @@ def test_reader_reads_new_roles_once_and_caches(tmp_path: Path):
     assert reader(read_job(), new=True).verdict == "europe-remote"              # from the cache
     assert reader(read_job(), new=False).verdict == "europe-remote"             # cached answer applies to old roles
     assert len(client.messages.calls) == 1 and reader.read == 1
-    assert state["readings"]["ashby:Acme:1"]["czechia"] == "yes"
+    assert state["readings"]["ashby:Acme:1"]["where_kind"] == "europe_wide"
     assert state["readings"]["ashby:Acme:1"]["date"] == "2026-11-23"
 
 
@@ -1091,7 +1116,7 @@ def test_reader_respects_the_cap_and_skips_what_it_should():
     assert reader(read_job(), new=True).verdict == "remote-unclear" and reader.unread == 1
     reader = jw.Reader({"readings": {}}, client, cap=5, today=date(2026, 11, 23))
     reader(read_job(), new=False)                                               # old and never read: left alone
-    reader(read_job(["Remote - India"]), new=True)                              # verdict not in READ_VERDICTS
+    reader(jw.classify(jw.Job("Acme", "ashby", "9", "t", ["Berlin"], None, "u", POSTING.replace("remote", "office"))), new=True)   # not a remote role
     reader(read_job(text=""), new=True)                                         # no description
     assert client.messages.calls == [] and reader.unread == 0
 
@@ -1130,18 +1155,20 @@ def test_run_reads_new_matches_and_reports_the_evidence(tmp_path: Path):
     report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23), client=client)
     top = report.split("## Remote, with a Europe signal")[1].split("\n## ")[0]
     assert n == 2 and "Bioinformatics Scientist" in top and "Computational Biologist" in top
-    assert "model: yes" in report and report.count("verify:") == 1 and "Model read 2 roles" in report
-    assert json.loads((tmp_path / "s.json").read_text())["readings"]["ashby:Acme:r1"]["czechia"] == "yes"
+    assert "model: any EU country" in report and report.count("verify:") == 1 and "Model read 2 roles" in report
+    assert json.loads((tmp_path / "s.json").read_text())["readings"]["ashby:Acme:r1"]["where_kind"] == "europe_wide"
     report2, _ = jw.run(cfg, tmp_path / "s.json", None, True, fetch, today=date(2026, 11, 24), client=client)
     assert len(client.messages.calls) == 2                                      # nothing is read twice
-    assert "Computational Biologist" in report2 and "model: yes" in report2     # cached readings still apply
+    assert "Computational Biologist" in report2 and "model: any EU country" in report2   # cached readings still apply
 
 
 def test_run_without_a_client_reports_rules_only(tmp_path: Path):
     cfg, fetch = _reading_board(tmp_path, "[model]\nenabled = false\n")
     report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
-    assert n == 1 and "region unclear" in report and "Bioinformatics Scientist" in report
-    assert "Computational Biologist" not in report and "Model read" not in report
+    assert n == 1 and "region unclear" in report and "Bioinformatics Scientist" in report and "Model read" not in report
+    # nothing is dropped: the Germany-only role is listed under its own heading, with the country
+    country = report.split("## Remote, limited to one or two other countries")[1].split("\n## ")[0]
+    assert "Computational Biologist" in country and "where: Germany" in country
 
 
 def test_run_with_a_failing_client_finishes_and_says_what_was_not_read(tmp_path: Path):
@@ -1218,18 +1245,41 @@ def test_europe_wording_in_the_description_does_not_override_a_location_outside_
     assert scope_of(["Remote"], text="We are a museu-based collective.") == ("none", "remote-unclear")
 
 
-def test_a_model_no_on_remote_alone_is_a_disagreement_not_a_verdict():
-    j = jw.apply_reading(read_job(["Remote"]), {**YES, "remote": False, "czechia": "unclear", "quote": "We are remote-first."})
-    assert j.verdict == "remote-unclear" and j.verify
-    j = jw.apply_reading(read_job(["Remote"]), {**YES, "remote": False, "czechia": "no", "quote": "We are remote-first."})
-    assert j.verdict == "not-open"
+def test_every_remote_group_is_reported_and_only_the_chosen_ones_notify(tmp_path: Path):
+    ashby = {"jobs": [
+        {"id": str(i), "title": "Bioinformatics Scientist", "location": loc, "isListed": True,
+         "jobUrl": f"https://jobs.ashbyhq.com/acme/{i}", "descriptionPlain": "Build pipelines."}
+        for i, loc in enumerate(["Remote, Europe", "Remote", "Remote, Germany", "Remote - US", "Remote - India"])]}
+    cfg = tmp_path / "companies.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["bioinformatic"]\n[model]\nenabled = false\n'
+                   '[[company]]\nname = "Acme"\nats = "ashby"\nslug = "acme"\n')
+    fetch = fake_fetch({("ashby", "acme"): ashby})
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
+    heads = [l[3:] for l in report.splitlines() if l.startswith("## ")]
+    assert heads == ["Remote, with a Europe signal", "Remote, region unclear (ask the recruiter)",
+                     "Remote, limited to one or two other countries", "Remote, US or Canada",
+                     "Remote, outside Europe and the US"]
+    assert n == 2                                                                # Europe + unclear notify; the rest are listed only
+    # explicit notify list
+    cfg.write_text(cfg.read_text().replace('include_titles = ["bioinformatic"]',
+                                           'include_titles = ["bioinformatic"]\nnotify = ["europe-remote"]'))
+    assert jw.run(cfg, tmp_path / "t.json", None, False, fetch, today=date(2026, 11, 23))[1] == 1
 
 
-def test_run_says_how_many_roles_the_model_hid(tmp_path: Path):
-    cfg, fetch = _reading_board(tmp_path)
-    no = {**YES, "czechia": "no", "quote": "We are remote-first."}
-    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23), client=FakeClient(answer=no))
-    assert n == 0 and "1 role read as not open to Czechia is hidden" in report and '"not-open"' in report
+def test_roles_wait_for_the_next_notification_instead_of_passing_unseen(tmp_path: Path):
+    def board(*locs):
+        return fake_fetch({("ashby", "acme"): {"jobs": [
+            {"id": str(i), "title": "Bioinformatics Scientist", "location": loc, "isListed": True,
+             "jobUrl": f"https://jobs.ashbyhq.com/acme/{i}", "descriptionPlain": "Build pipelines."} for i, loc in enumerate(locs)]}})
+    cfg = tmp_path / "companies.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["bioinformatic"]\n[model]\nenabled = false\n'
+                   '[[company]]\nname = "Acme"\nats = "ashby"\nslug = "acme"\n')
+    r1, n1 = jw.run(cfg, tmp_path / "s.json", None, False, board("Remote - US"), today=date(2026, 11, 23))
+    assert n1 == 0 and "Remote - US" in r1                                       # no notification today
+    r2, n2 = jw.run(cfg, tmp_path / "s.json", None, False, board("Remote - US", "Remote, Europe"), today=date(2026, 11, 24))
+    assert n2 == 1 and "Remote - US" in r2 and "Remote, Europe" in r2            # the US role rides along with the next one
+    r3, n3 = jw.run(cfg, tmp_path / "s.json", None, False, board("Remote - US", "Remote, Europe"), today=date(2026, 11, 25))
+    assert n3 == 0 and "Remote - US" not in r3
 
 
 def test_reader_counts_attempts_against_the_cap_and_stops_after_repeated_failures():
