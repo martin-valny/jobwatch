@@ -55,6 +55,8 @@ class Job:
     bio: list[str] = field(default_factory=list)  # soft bio connection found (broader matches only)
     profile: list[str] = field(default_factory=list)  # profile topics found in the title (student roles only)
     scope: str = ""  # where the remote work may be done (see classify)
+    slug: str = ""  # the board the role came from
+    form: list[str] = field(default_factory=list)  # location choices on the application form (see fetch_form)
     verify: str = ""  # a note for the report when a person should check the posting
     reading: dict | None = None  # the model's answer, once applied (see apply_reading)
     remote_weak: bool = False  # only a flag that is known to over-report (Ashby's isRemote) says remote
@@ -299,7 +301,10 @@ def fetch_board(company: str, ats: str, slug: str, fetch=fetch_text) -> list[Job
     data = load_board(ats, slug, fetch)
     if data is None:
         raise LookupError(f"{ats} board '{slug}' not found")
-    return PARSERS[ats](company, data, ats, slug)
+    jobs = PARSERS[ats](company, data, ats, slug)
+    for j in jobs:
+        j.slug = slug
+    return jobs
 
 
 # --------------------------------------------------------------------------- probing
@@ -530,7 +535,9 @@ def entry_regions(entry: str) -> set[str]:
 def _scope(job: Job, eu_txt: str | None, us_txt: str | None) -> tuple[str, set[str], str]:
     """Where the remote work may be done, from the location entries and the description's wording. Returns the
     scope, the regions it rests on, and a note when the description and the location pull apart."""
-    tagged = [(bool(REMOTE_LOC.search(e.lower())), entry_regions(e)) for e in split_locations(job.locations)]
+    # Form choices count when they speak about remote work or a wide region; office choices say nothing here.
+    form = [c for c in job.form if REMOTE_LOC.search(c.lower()) or entry_regions(c) & {"wide", "cz"}]
+    tagged = [(bool(REMOTE_LOC.search(e.lower())), entry_regions(e)) for e in split_locations(job.locations) + form]
     everything = set().union(*(r for _, r in tagged))
     with_region = [r for is_remote, r in tagged if is_remote and r]
     bare_remote = any(is_remote and not r for is_remote, r in tagged)
@@ -586,6 +593,11 @@ def classify(job: Job) -> Job:
     office = bool(HYBRID.search(f"{loc} | {job.title.lower()}")) and not loc_remote
     if not remote and not office and (h := _hit(REMOTE_TXT, text)):
         remote = True; r.append(f"description says '{h}'")
+    form_remote = [c for c in job.form if REMOTE_LOC.search(c.lower())]
+    if form_remote:
+        r.append("application form offers " + ", ".join(f'"{c}"' for c in form_remote))
+        if not office:
+            remote = True
     remote_weak_only = not remote and job.remote_weak and not office
 
     eu_txt, us_txt = _hit(EUROPE_TXT, text), _hit(US_ONLY_TXT, job.text)
@@ -607,6 +619,88 @@ def classify(job: Job) -> Job:
         job.verdict = "other"
     job.reasons = r
     return job
+
+
+# --------------------------------------------------------------------------- application-form location choices
+
+# Some companies say where a role may be done only on the application form ("Preferred Location: ... EU Remote").
+FORM_ATS = {"ashby", "greenhouse", "greenhouse_eu"}
+# Rule verdicts where the form could change the answer; roles already sorted as Europe-wide are not looked up.
+FORM_VERDICTS = {"remote-unclear", "europe-partial", "country-remote", "us-remote"}
+# The endpoint Ashby's own careers pages use. It is not a documented API, so every failure falls back quietly.
+ASHBY_FORM_URL = "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting"
+ASHBY_FORM_QUERY = """query ApiJobPosting($organizationHostedJobsPageName: String!, $jobPostingId: String!) {
+  jobPosting(organizationHostedJobsPageName: $organizationHostedJobsPageName, jobPostingId: $jobPostingId) {
+    applicationForm { sections { fieldEntries { ... on FormFieldEntry { field } } } }
+  }
+}"""
+LOCATION_QUESTION = re.compile(r"locat|office|where|based|remote", re.I)
+NOT_LOCATION_QUESTION = re.compile(r"relocat|authori[sz]|current|reside|citizen|hear about|visa|sponsor", re.I)
+_YES_NO = {"yes", "no", "n/a", "maybe", "other"}
+
+
+def post_json(url: str, body: dict, timeout: int = TIMEOUT) -> str | None:
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={
+        "User-Agent": UA, "Content-Type": "application/json", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read(2_000_000).decode("utf-8", errors="replace")
+
+
+def parse_ashby_form(data) -> list[tuple[str, list[str]]]:
+    """(question, answer choices) for every choice question on an Ashby application form."""
+    try:
+        sections = data["data"]["jobPosting"]["applicationForm"]["sections"]
+        out = []
+        for s in sections:
+            for e in s.get("fieldEntries") or []:
+                f = e.get("field") or {}
+                out.append((str(f.get("title") or ""), [str(v.get("label") or "").strip()
+                                                         for v in f.get("selectableValues") or []]))
+        return out
+    except (TypeError, KeyError, AttributeError):
+        return []
+
+
+def parse_greenhouse_form(data) -> list[tuple[str, list[str]]]:
+    try:
+        return [(str(q.get("label") or ""), [str(v.get("label") or "").strip() for v in f.get("values") or []])
+                for q in data["questions"] for f in q.get("fields") or []]
+    except (TypeError, KeyError, AttributeError):
+        return []
+
+
+def location_choices(questions: list[tuple[str, list[str]]]) -> list[str]:
+    """Answer choices of questions that ask where the applicant wants to work. Leaves out yes/no questions,
+    address fields ("Country" with every country), and questions about relocation or work permits."""
+    out = []
+    for title, choices in questions:
+        choices = [c for c in choices if c]
+        if not LOCATION_QUESTION.search(title) or NOT_LOCATION_QUESTION.search(title):
+            continue
+        if not 2 <= len(choices) <= 15 or {c.lower() for c in choices} <= _YES_NO:
+            continue
+        out += choices
+    return _dedupe(out)
+
+
+def fetch_form(job: Job, get=fetch_text, post=None, strict: bool = False) -> list[str] | None:
+    """Location choices on the role's application form. None when the job system isn't covered; [] when the form
+    has no such question or the request failed (with strict=True a failed request raises instead)."""
+    if job.ats not in FORM_ATS or not job.slug or not job.id:
+        return None
+    try:
+        if job.ats == "ashby":
+            body = {"operationName": "ApiJobPosting", "query": ASHBY_FORM_QUERY,
+                    "variables": {"organizationHostedJobsPageName": job.slug, "jobPostingId": job.id}}
+            raw = (post or post_json)(ASHBY_FORM_URL, body)
+            return location_choices(parse_ashby_form(json.loads(raw) if raw else None))
+        base = ENDPOINTS[job.ats].format(slug=job.slug).split("?")[0]
+        raw = get(f"{base}/{job.id}?questions=true")
+        return location_choices(parse_greenhouse_form(json.loads(raw) if raw else None))
+    except Exception:
+        if strict:
+            raise
+        return []
 
 
 # --------------------------------------------------------------------------- model reading
@@ -663,7 +757,8 @@ def ask_model(job: Job, client) -> dict | None:
     text = job.text
     if len(text) > MAX_POSTING_CHARS:
         text = text[:MAX_POSTING_CHARS] + "\n(posting cut at 12,000 characters)"
-    posting = (f"Title: {job.title}\nCompany: {job.company}\nLocations: {'; '.join(job.locations)}\n"
+    form = f"Application form location choices: {'; '.join(job.form)}\n" if job.form else ""
+    posting = (f"Title: {job.title}\nCompany: {job.company}\nLocations: {'; '.join(job.locations)}\n{form}"
                f"Posting:\n{text}")
     try:
         response = client.messages.create(
@@ -694,7 +789,7 @@ def _norm(s: str) -> str:
 def quote_found(quote: str, job: Job) -> bool:
     """Whether the sentence the model relied on is really in the posting (ignoring case, spacing, typography)."""
     q = _norm(quote or "")
-    return len(q) >= 8 and q in _norm(f"{job.title} {' '.join(job.locations)} {job.text}")
+    return len(q) >= 8 and q in _norm(f"{job.title} {'; '.join(job.locations)} {'; '.join(job.form)} {job.text}")
 
 
 def apply_reading(job: Job, reading: dict | None) -> Job:
@@ -899,6 +994,7 @@ def load_state(path: Path) -> dict:
     s.setdefault("seen", {})
     s.setdefault("resolved", {})
     s.setdefault("readings", {})
+    s.setdefault("forms", {})
     return s
 
 
@@ -1436,7 +1532,7 @@ def render(jobs: list[Job], total: int, n_boards: int, notes, errors, show_all: 
 
 
 def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=fetch_text,
-        today: date | None = None, client=None) -> tuple[str, int]:
+        today: date | None = None, client=None, post=None) -> tuple[str, int]:
     today = today or date.today()
     cfg = tomllib.loads(config.read_text())
     f = cfg.get("filters", {})
@@ -1568,16 +1664,48 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         no_package = client is None and bool(os.environ.get("ANTHROPIC_API_KEY"))
     reader = Reader(state, client, int(model_cfg.get("max_reads", 200)), today)
 
+    # Application forms: for roles the rules could not place in Europe, look once for a location question on the
+    # form (kept in the state file). Three failed requests in a row stop the lookups for this run.
+    forms_cfg = cfg.get("forms", {})
+    forms, form_stats = state.setdefault("forms", {}), {"calls": 0, "streak": 0}
+
+    def look_at_form(j: Job) -> None:
+        if not forms_cfg.get("enabled", True) or j.verdict not in FORM_VERDICTS:
+            return
+        cached = forms.get(j.key)
+        if isinstance(cached, dict) and isinstance(cached.get("choices"), list):
+            choices = cached["choices"]
+        else:
+            if form_stats["calls"] >= int(forms_cfg.get("max_fetches", 300)) or form_stats["streak"] >= 3:
+                return
+            try:
+                choices = fetch_form(j, fetch, post, strict=True)
+            except Exception:
+                form_stats["streak"] += 1
+                return
+            if choices is None:
+                return
+            form_stats["calls"] += 1
+            form_stats["streak"] = 0
+            forms[j.key] = {"choices": choices, "date": today.isoformat()}
+        if choices:
+            j.form = [str(c) for c in choices]
+            classify(j)
+
     def judge(j: Job) -> Job:
         classify(j)
+        look_at_form(j)
         if not languages or language_ok(j, languages):
             reader(j, new=is_new(j))
         return j
 
+    def judge_student(j: Job) -> Job:
+        look_at_form(j)
+        return reader(j, new=is_new(j))
+
     for j in title_hits:  # the strict list first, so the per-run limit favours it
         judge(j)
-    students_all = student_roles(by_url.values(), stu, bio_hints,
-                                 judge=lambda j: reader(j, new=is_new(j))) if stu.get("enabled") else []
+    students_all = student_roles(by_url.values(), stu, bio_hints, judge=judge_student) if stu.get("enabled") else []
     student_ids = {id(j) for j in students_all}
 
     matches = [judge(j) for j in title_hits if id(j) not in student_ids]

@@ -55,6 +55,13 @@ bio_hints = [
 #                     that flag also comes with hybrid and office roles)
 verdicts = ["europe-remote", "europe-partial", "remote-unclear"]
 
+# Application forms: some companies say where a role may be done only on the form ("Preferred Location: ... EU
+# Remote"). For matching roles the rules could not place in Europe, jobwatch looks once at the form's location
+# question (Ashby and Greenhouse only) and counts its choices as extra location entries.
+[forms]
+enabled = true
+max_fetches = 300
+
 # Model reading: a small Claude model reads each new, title-matched role once and says whether someone living
 # in Czechia could take it, quoting the sentence it relied on. Needs ANTHROPIC_API_KEY (and `pip install
 # anthropic`); without it the rules above decide alone. max_reads limits the calls per run; roles over the

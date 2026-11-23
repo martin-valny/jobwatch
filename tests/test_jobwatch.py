@@ -1271,3 +1271,104 @@ def test_run_says_when_a_key_is_set_but_the_package_is_missing(tmp_path: Path, m
 def test_no_verify_note_when_the_location_itself_names_europe():
     j = jw.classify(jw.Job("c", "ashby", "1", "t", ["Europe", "Israel (remote)"], True, "u", "Our team is Europe-based."))
     assert (j.verdict, j.verify) == ("europe-remote", "")
+
+
+# --------------------------------------------------------------------------- application-form location choices
+
+@pytest.fixture(autouse=True)
+def _no_form_posts(monkeypatch):
+    """Tests are offline: the Ashby form request must never reach the network."""
+    monkeypatch.setattr(jw, "post_json", lambda url, body: None)
+
+
+ASHBY_FORM = {"data": {"jobPosting": {"applicationForm": {"sections": [{"fieldEntries": [
+    {"field": {"type": "Location", "title": "Current Location"}},
+    {"field": {"type": "ValueSelect", "title": "Preferred Location",
+               "selectableValues": [{"label": l} for l in ("NYC", "BOS", "Zurich", "US Remote", "EU Remote")]}},
+    {"field": {"type": "MultiValueSelect", "title": "Willing to relocate?",
+               "selectableValues": [{"label": l} for l in ("Boston", "NYC", "Zurich", "No")]}},
+    {"field": {"type": "ValueSelect", "title": "How did you hear about us?",
+               "selectableValues": [{"label": l} for l in ("Job board", "Referral")]}},
+]}]}}}}
+GREENHOUSE_FORM = {"questions": [
+    {"label": "Which location do you prefer?", "fields": [{"values": [{"label": "Remote - Europe"}, {"label": "Boston"}]}]},
+    {"label": "Country", "fields": [{"values": [{"label": c} for c in
+                                               ["United Kingdom", "United States of America", "Argentina", "Armenia",
+                                                "Australia", "Austria", "Belarus", "Brazil", "Canada", "China",
+                                                "Croatia", "Cyprus", "Czechia", "Denmark", "Estonia", "Finland"]]}]},
+    {"label": "Are you legally authorized to work in the job location?", "fields": [{"values": [{"label": "Yes"}, {"label": "No"}]}]},
+    {"label": "Do you currently reside within the continental United States?", "fields": [{"values": [{"label": "Yes"}, {"label": "No"}]}]},
+    {"label": "LinkedIn Profile", "fields": [{"values": []}]},
+]}
+
+
+def test_only_location_preference_questions_count():
+    assert jw.location_choices(jw.parse_ashby_form(ASHBY_FORM)) == ["NYC", "BOS", "Zurich", "US Remote", "EU Remote"]
+    assert jw.location_choices(jw.parse_greenhouse_form(GREENHOUSE_FORM)) == ["Remote - Europe", "Boston"]
+    assert jw.location_choices([]) == [] and jw.parse_ashby_form(None) == [] and jw.parse_greenhouse_form({"x": 1}) == []
+    assert jw.parse_ashby_form({"errors": [{"message": "schema changed"}]}) == []
+
+
+def test_form_choices_decide_an_otherwise_unclear_role():
+    j = jw.Job("Proxima", "ashby", "1", "Computational Biologist", ["Zurich", "Boston", "Remote", "New York"], None, "u", "Build pipelines.")
+    assert jw.classify(j).verdict == "remote-unclear"
+    j.form = ["NYC", "BOS", "Zurich", "US Remote", "EU Remote"]
+    assert (jw.classify(j).scope, j.verdict) == ("europe-wide", "europe-remote")
+    assert 'application form offers "US Remote", "EU Remote"' in j.reasons
+    us = jw.Job("c", "ashby", "2", "t", ["Remote"], None, "u", "x", form=["US Remote", "NYC"])
+    assert jw.classify(us).verdict == "us-remote"
+    office = jw.Job("c", "ashby", "3", "t", ["Remote"], None, "u", "x", form=["Zurich", "Boston"])
+    assert jw.classify(office).verdict == "remote-unclear"                       # offices only: still unclear
+
+
+def test_fetch_form_asks_the_right_place_and_survives_failures():
+    posts = []
+    def post(url, body):
+        posts.append((url, body)); return json.dumps(ASHBY_FORM)
+    j = jw.Job("Proxima", "ashby", "abc", "t", ["Remote"], None, "u", "x", slug="proxima")
+    assert jw.fetch_form(j, get=lambda url: None, post=post) == ["NYC", "BOS", "Zurich", "US Remote", "EU Remote"]
+    assert "non-user-graphql" in posts[0][0] and posts[0][1]["variables"] == \
+        {"organizationHostedJobsPageName": "proxima", "jobPostingId": "abc"}
+    gets = []
+    def get(url):
+        gets.append(url); return json.dumps(GREENHOUSE_FORM)
+    g = jw.Job("Acme", "greenhouse_eu", "77", "t", ["Remote"], None, "u", "x", slug="acme")
+    assert jw.fetch_form(g, get=get, post=post) == ["Remote - Europe", "Boston"]
+    assert gets == ["https://boards-api.eu.greenhouse.io/v1/boards/acme/jobs/77?questions=true"]
+    def boom(*a):
+        raise OSError("down")
+    assert jw.fetch_form(j, get=boom, post=boom) == [] and jw.fetch_form(g, get=boom, post=boom) == []
+    assert jw.fetch_form(jw.Job("c", "lever", "1", "t", ["Remote"], None, "u", "x", slug="c"), get=boom, post=boom) is None
+    assert jw.fetch_form(jw.Job("c", "ashby", "1", "t", ["Remote"], None, "u", "x"), get=boom, post=boom) is None   # no slug
+
+
+def test_run_reads_the_form_of_an_unclear_role_once(tmp_path: Path):
+    ashby = {"jobs": [
+        {"id": "p1", "title": "Computational Biologist", "location": "Zurich", "isListed": True,
+         "secondaryLocations": [{"location": "Boston"}, {"location": "Remote"}],
+         "jobUrl": "https://jobs.ashbyhq.com/proxima/p1", "descriptionPlain": "Build pipelines."},
+        {"id": "p2", "title": "Bioinformatics Scientist", "location": "Remote, Europe", "isListed": True,
+         "jobUrl": "https://jobs.ashbyhq.com/proxima/p2", "descriptionPlain": "Build pipelines."},
+    ]}
+    cfg = tmp_path / "companies.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["computational biolog", "bioinformatic"]\n'
+                   '[[company]]\nname = "Proxima"\nats = "ashby"\nslug = "proxima"\n')
+    posts = []
+    def post(url, body):
+        posts.append(body["variables"]["jobPostingId"]); return json.dumps(ASHBY_FORM)
+    fetch = fake_fetch({("ashby", "proxima"): ashby})
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23), post=post)
+    top = report.split("## Remote, with a Europe signal")[1].split("\n## ")[0]
+    assert n == 2 and "Computational Biologist" in top and 'application form offers "US Remote", "EU Remote"' in report
+    assert posts == ["p1"]                                                       # not asked for the role that was already clear
+    assert json.loads((tmp_path / "s.json").read_text())["forms"]["ashby:Proxima:p1"]["choices"][-1] == "EU Remote"
+    jw.run(cfg, tmp_path / "s.json", None, True, fetch, today=date(2026, 11, 24), post=post)
+    assert posts == ["p1"]                                                       # cached
+
+
+def test_form_choices_reach_the_model_and_count_as_quotable():
+    j = jw.classify(jw.Job("Acme", "ashby", "1", "Bioinformatician", ["Remote, Germany"], None, "u", POSTING, form=["EU Remote", "Berlin"]))
+    client = FakeClient(answer=YES)
+    jw.ask_model(j, client)
+    assert "Application form location choices: EU Remote; Berlin" in client.messages.calls[0]["messages"][0]["content"]
+    assert jw.quote_found("EU Remote; Berlin", j)

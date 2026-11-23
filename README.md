@@ -97,6 +97,17 @@ A "Remote" entry is tied to the place named in the same entry: "Finland; Remote 
 under "why", so you can see what drove the call. It's keyword matching, so expect the occasional misread.
 
 
+## Application-form location choices
+
+Some companies say where a role may be done only on the application form, in a question such as "Preferred
+Location" with choices like "US Remote" and "EU Remote". For matching roles the rules could not place in Europe,
+jobwatch looks at the form once (saved in `.jobwatch/state.json`) and counts the choices that mention remote work
+or a wide region as extra location entries; the "why" line then says `application form offers "EU Remote"`.
+
+Covered: Ashby (through the endpoint its careers pages use, which is not a documented API and may change) and
+Greenhouse (official). Yes/no questions, address fields and questions about relocation or work permits are
+ignored. A failed lookup changes nothing. `enabled = false` under `[forms]` turns it off.
+
 ## Model reading
 
 Keyword rules can't read "we hire through an employer of record in most EU countries". So each new role that
