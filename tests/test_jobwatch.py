@@ -1386,3 +1386,28 @@ def test_quotes_from_the_lines_the_model_is_shown_are_found():
     assert not jw.quote_found("EU", j) and not jw.quote_found("", j)
     sent = FakeClient(answer=YES); jw.ask_model(j, sent)
     assert jw.quote_found(sent.messages.calls[0]["messages"][0]["content"].splitlines()[2], j)   # the Locations line as sent
+
+
+def test_only_questions_about_where_you_want_to_work_count_on_the_form():
+    # found on live boards: these were counted as location choices and one put a US/Canada role in the top group
+    not_preferences = [
+        ("Where is your home base? Please select the location and time zone you live and work from:",
+         ["Canada — Eastern Time", "United States — Pacific Time", "Europe - CET", "Other Globally"]),
+        ("What is your right to work in this location?", ["I'm a citizen or have permanent residency", "I'd need a visa"]),
+        ("Where did you hear about this role?", ["Built In", "Glassdoor", "LinkedIn (post)"]),
+        ("Which is your background (remote sensing or other)?", ["Soccer analytics", "Sports analytics, but not soccer"]),
+        ("Are you able to work from our London office 3 days a week?", ["Yes", "No", "Yes but I may require flexibility"]),
+    ]
+    assert jw.location_choices(not_preferences) == []
+    for title in ("Preferred Location", "Which location do you prefer?", "Which office would you like to work from?",
+                  "Location preference", "Where would you like to be based?", "Desired work location"):
+        assert jw.location_choices([(title, ["Boston", "EU Remote"])]) == ["Boston", "EU Remote"], title
+
+
+def test_based_in_europe_counts_only_when_it_is_about_the_candidate_or_the_role():
+    text = "We are a globally distributed team, with business operations based in New York City and engineering based in Europe and New York."
+    assert scope_of(["Berlin, Remote in Germany", "Berlin"], text=text) == ("europe-single", "country-remote")
+    assert scope_of(["Remote"], text="We serve EU-based customers.") == ("none", "remote-unclear")
+    assert scope_of(["Remote"], text="Candidates must be based in Europe.") == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote"], text="You should be Europe-based.") == ("europe-wide", "europe-remote")
+    assert scope_of(["Germany"], flag=True, text="This role is Europe-based.") == ("europe-wide", "europe-remote")

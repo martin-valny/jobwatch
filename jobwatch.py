@@ -412,11 +412,14 @@ HYBRID = re.compile(r"hybrid|on-?site|in[- ]office|office[- ]based")
 EUROPE_TXT = re.compile(
     r"remote(ly)? (from|in|within|across) (anywhere in )?(europe|the eu|emea)|"
     r"work(ing)? (from|within|across) (anywhere in )?(europe|the eu|emea)|"
-    r"anywhere in (europe|the eu|emea)|\b(europe|eu)[- ]based|based in europe"
+    r"anywhere in (europe|the eu|emea)|"
+    # "based in Europe" counts when it is about the candidate or the role, not "engineering based in Europe"
+    r"\b(you|candidates?|applicants?|role|position|must|should|be)\W+(\w+\W+){0,3}?((europe|eu)[- ]based|based in europe)"
 )
 # Hints only: they turn up in right-to-work lines ("work in the EU") and in roles located elsewhere ("our EMEA
 # team"), so they are shown under "why" but do not decide the scope.
-EUROPE_HINT = re.compile(r"work in (europe|the eu)|european time ?zones?|\bcet\b|\bcest\b|\bemea\b")
+EUROPE_HINT = re.compile(r"work in (europe|the eu)|european time ?zones?|\bcet\b|\bcest\b|\bemea\b|"
+                         r"\b(europe|eu)[- ]based|based in europe")
 # Matched against the original text: "US" must be written as the country, so "join us" and "work with us" don't count.
 _US = r"((?i:united states)|\bU\.?S\.?A?\b)"
 US_ONLY_TXT = re.compile(
@@ -634,8 +637,15 @@ ASHBY_FORM_QUERY = """query ApiJobPosting($organizationHostedJobsPageName: Strin
     applicationForm { sections { fieldEntries { ... on FormFieldEntry { field } } } }
   }
 }"""
-LOCATION_QUESTION = re.compile(r"locat|office|where|based|remote", re.I)
-NOT_LOCATION_QUESTION = re.compile(r"relocat|authori[sz]|current|reside|citizen|hear about|visa|sponsor", re.I)
+# Only questions about where the applicant WANTS to work. "Where do you live" lists and work-permit questions
+# say nothing about where the role may be done.
+LOCATION_QUESTION = re.compile(
+    r"prefer\w* (work )?(location|office|site)|(location|office|site)s? (preference|of interest)|"
+    r"which (location|office|site)|desired (work )?(location|office)|"
+    r"where (would|do) you (like|prefer|want|wish)", re.I)
+NOT_LOCATION_QUESTION = re.compile(
+    r"relocat|authori[sz]|current|reside|citizen|hear|visa|sponsor|right to work|time ?zone|home base|"
+    r"\blive\b|days? (a|per) week", re.I)
 _YES_NO = {"yes", "no", "n/a", "maybe", "other"}
 
 
