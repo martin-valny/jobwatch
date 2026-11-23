@@ -2083,3 +2083,29 @@ def test_run_writes_the_digest_and_the_public_digest(tmp_path: Path, capsys):
            digest_out=tmp_path / "d2.md", public_out=tmp_path / "p2.md")
     assert (tmp_path / "d2.md").exists() and not (tmp_path / "p2.md").exists()
     assert "[public_digest]" in capsys.readouterr().out
+
+
+def test_public_digest_with_groups_outside_notify_does_not_crash():
+    d = jw.render_digest([djob("A", verdict="us-remote")], date(2026, 11, 24), groups=["us-remote"], public=True)
+    assert "- **[A]" in d
+
+
+def test_public_digest_headings_and_lines_hold_nothing_internal():
+    jobs = [djob("A", verdict="europe-partial", summary="Model paraphrase of the role.")]
+    d = jw.render_digest(jobs, date(2026, 11, 24), groups=["europe-partial"], public=True)
+    assert "## Remote, several European countries listed" in d
+    assert "verify" not in d and "Czechia" not in d and "paraphrase" not in d
+
+
+def test_digest_orders_each_group_like_the_report():
+    jobs = [djob("Low", company="Zeta", fit=1), djob("High", company="Alpha", fit=9), djob("Mid", company="Beta", fit=9),
+            djob("G", company="A", verdict="country-remote", where="Germany", fit=9),
+            djob("F", company="B", verdict="country-remote", where="France", fit=1)]
+    lines = [l for l in jw.render_digest(jobs, date(2026, 11, 24)).splitlines() if l.startswith("- **[")]
+    assert [l.split("[")[1].split("]")[0] for l in lines] == ["High", "Mid", "Low", "F", "G"]
+
+
+def test_digest_count_includes_new_student_and_broad_roles():
+    d = jw.render_digest([], date(2026, 11, 24), students=[djob("S", verdict="europe-onsite")],
+                         broad=[djob("B", verdict="us-remote")])
+    assert d.splitlines()[1].startswith("1 new role in")

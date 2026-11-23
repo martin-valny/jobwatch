@@ -59,7 +59,8 @@ python jobwatch.py run --out report.md --digest digest.md --public-digest public
   (the evidence stays in `report.md`, attached to the workflow run). It stays under GitHub's limit for an issue:
   past 60,000 characters it stops between roles and says how many were left out.
 - `public.md` is the same format with nothing personal in it: only the groups in `[public_digest] groups`, no fit
-  scores, no student or broader sections, and a plain `⚠ check` instead of any internal note. It is only written,
+  scores, no summaries (they are the model's words, not the posting's), no student or broader sections, and a
+  plain `⚠ check` instead of any internal note. It is only written,
   never posted; publishing it is a separate decision. Without a `[public_digest]` block it is not written.
 
 ```markdown
