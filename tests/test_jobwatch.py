@@ -2163,3 +2163,27 @@ def test_digest_cut_line_says_role_for_one():
     full = jw.render_digest(jobs, date(2026, 11, 24))
     d = jw.render_digest(jobs, date(2026, 11, 24), limit=len(full) - 10)
     assert d.rstrip().splitlines()[-1] == "…and 1 more role; the full report is attached to the workflow run."
+
+
+def test_ashby_boards_known_by_slug_get_their_name_once():
+    # Ashby's board API gives no company name; its job-board page asks organizationFromHostedJobsPageName.
+    asked = []
+    def post(url, body):
+        asked.append(body["variables"]["organizationHostedJobsPageName"])
+        if "ApiOrganizationFromHostedJobsPageName" not in url:
+            return None
+        return json.dumps({"data": {"organization": {"name": {"sandboxaq": "SandboxAQ"}.get(asked[-1])}}})
+    def ajob(company, slug):
+        j = jw.Job(company, "ashby", "1", "t", ["Remote"], None, "u", "x")
+        j.slug = slug
+        return j
+    jobs = [ajob("sandboxaq", "sandboxaq"), ajob("sandboxaq", "sandboxaq"), ajob("Acme Bio", "acme"), ajob("gone", "gone")]
+    names = {}
+    assert jw.name_boards(jobs, names, post) == 2                           # one request per board, never for named ones
+    assert [j.shown for j in jobs] == ["SandboxAQ", "SandboxAQ", "Acme Bio", "gone"] and names == {"ashby:sandboxaq": "SandboxAQ"}
+    asked.clear()
+    later = [ajob("sandboxaq", "sandboxaq")]
+    assert jw.name_boards(later, names, post, limit=0) == 0 and later[0].shown == "SandboxAQ" and asked == []
+    def throttled(url, body):
+        raise jw.Throttled("HTTP 429")
+    assert jw.name_boards([ajob("x", "x"), ajob("y", "y")], {}, throttled, workers=1) == 1   # stops at the first 429

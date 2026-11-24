@@ -846,6 +846,53 @@ NOT_LOCATION_QUESTION = re.compile(
 _YES_NO = {"yes", "no", "n/a", "maybe", "other"}
 
 
+ASHBY_ORG_URL = "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiOrganizationFromHostedJobsPageName"
+ASHBY_ORG_QUERY = """query ApiOrganizationFromHostedJobsPageName($organizationHostedJobsPageName: String!,
+    $searchContext: OrganizationSearchContext) {
+  organization: organizationFromHostedJobsPageName(organizationHostedJobsPageName: $organizationHostedJobsPageName,
+                                                   searchContext: $searchContext) { name }
+}"""
+NAME_LOOKUPS = 100  # Ashby company names looked up per run (each is remembered in the state)
+
+
+def name_boards(jobs: list[Job], names: dict, post=None, limit: int = NAME_LOOKUPS, workers: int = 4) -> int:
+    """Ashby's board API gives no company name, so a board known only by its slug (a discovered or learned board)
+    would be shown as "sandboxaq". Ask Ashby's job-board page for the name once per board, remember it in `names`
+    ("ashby:<slug>" -> name), and set it on the jobs. Returns how many requests were made; stops at a 429."""
+    def unnamed(j):
+        return j.ats == "ashby" and not j.display and j.slug and j.company == j.slug
+    todo = sorted({j.slug for j in jobs if unnamed(j)} - {k.split(":", 1)[1] for k in names})[:max(0, limit)]
+    stop = threading.Event()
+    asked = [0]
+    lock = threading.Lock()
+
+    def look(slug):
+        if stop.is_set():
+            return
+        with lock:
+            asked[0] += 1
+        body = {"operationName": "ApiOrganizationFromHostedJobsPageName", "query": ASHBY_ORG_QUERY,
+                "variables": {"organizationHostedJobsPageName": slug, "searchContext": "JobBoard"}}
+        try:
+            raw = (post or post_json)(ASHBY_ORG_URL, body)
+            name = ((((json.loads(raw) if raw else None) or {}).get("data") or {}).get("organization") or {}).get("name")
+        except Throttled:
+            stop.set()
+            return
+        except Exception:
+            return
+        if isinstance(name, str) and name.strip():
+            with lock:
+                names[f"ashby:{slug}"] = name.strip()
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+        list(ex.map(look, todo))
+    for j in jobs:
+        if unnamed(j):
+            j.display = names.get(f"ashby:{j.slug}", "")
+    return asked[0]
+
+
 def post_json(url: str, body: dict, timeout: int = TIMEOUT) -> str | None:
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={
         "User-Agent": UA, "Content-Type": "application/json", "Accept": "application/json"})
@@ -2555,6 +2602,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         mark_seen(matches)
         mark_seen(broad_shown)
         mark_seen(students_shown)
+    name_boards(matches + broad_shown + students_shown, state.setdefault("board_names", {}), post)
     prune_state(state, today)
     save_state(state_path, state)
 
