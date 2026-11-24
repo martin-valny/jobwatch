@@ -1392,7 +1392,7 @@ def test_fetch_form_asks_the_right_place_and_survives_failures():
         gets.append(url); return json.dumps(GREENHOUSE_FORM)
     g = jw.Job("Acme", "greenhouse_eu", "77", "t", ["Remote"], None, "u", "x", slug="acme")
     assert jw.fetch_form(g, get=get, post=post) == ["Remote - Europe", "Boston"]
-    assert gets == ["https://boards-api.eu.greenhouse.io/v1/boards/acme/jobs/77?questions=true"]
+    assert gets == ["https://boards-api.greenhouse.io/v1/boards/acme/jobs/77?questions=true"]
     def boom(*a):
         raise OSError("down")
     assert jw.fetch_form(j, get=boom, post=boom) == [] and jw.fetch_form(g, get=boom, post=boom) == []
@@ -1836,3 +1836,11 @@ def test_one_workday_host_throttling_does_not_stop_the_others():
     boards = [("Roche", "workday", ROCHE), ("GSK", "workday", other)]
     jobs, failures, cut = jw.collect(boards, lambda u: None, workers=1, post=post, keywords=["biology"])
     assert cut == {"workday": 1} and len(jobs) == 2 and failures == []
+
+
+def test_greenhouse_eu_boards_are_read_through_the_one_greenhouse_api():
+    # boards-api.eu.greenhouse.io does not resolve; boards-api.greenhouse.io serves EU boards too (measured
+    # 2026-11-24 on "ebury"). Same host, so a 429 stops both, and guessing "greenhouse" already finds EU boards.
+    assert jw.board_url("greenhouse_eu", "ebury") == "https://boards-api.greenhouse.io/v1/boards/ebury/jobs?content=true"
+    assert jw.throttle_key("greenhouse_eu", "ebury") == jw.throttle_key("greenhouse", "acme") == "greenhouse"
+    assert "greenhouse_eu" in jw.NOT_GUESSED

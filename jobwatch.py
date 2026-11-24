@@ -73,7 +73,8 @@ class Job:
 ENDPOINTS = {
     "ashby": "https://api.ashbyhq.com/posting-api/job-board/{slug}",
     "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true",
-    "greenhouse_eu": "https://boards-api.eu.greenhouse.io/v1/boards/{slug}/jobs?content=true",
+    # EU-hosted Greenhouse boards (job-boards.eu.greenhouse.io) are served by the same API; there is no EU API host.
+    "greenhouse_eu": "https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true",
     "lever": "https://api.lever.co/v0/postings/{slug}?mode=json",
     "lever_eu": "https://api.eu.lever.co/v0/postings/{slug}?mode=json",
     "smartrecruiters": "https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=100&offset={offset}",
@@ -84,8 +85,9 @@ ENDPOINTS = {
     "teamtailor": "https://{slug}.teamtailor.com/jobs.json",  # a slug with a dot is a host of its own: see board_url
 }
 XML_ATS = {"personio", "personio_com"}
-# Found only through a company's website, never by guessing from its name: any Teamtailor name answers.
-NOT_GUESSED = {"teamtailor"}
+# Never guessed from a company's name: any Teamtailor name answers, and a Greenhouse EU board is already found by
+# guessing Greenhouse (same API). Both are still found through a company's website.
+NOT_GUESSED = {"teamtailor", "greenhouse_eu"}
 # These answer 200 with an empty list even for slugs that don't exist, so an
 # empty board there proves nothing during probing.
 EMPTY_IS_MEANINGLESS = {"smartrecruiters"}
@@ -1880,6 +1882,8 @@ def throttle_key(ats: str, slug: str) -> str:
         return slug.split("/", 1)[0].lower()
     if ats == "teamtailor" and "." in slug:
         return slug.lower()
+    if ats == "greenhouse_eu":
+        return "greenhouse"      # same API host
     return ats
 
 
