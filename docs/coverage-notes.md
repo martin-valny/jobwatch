@@ -62,7 +62,11 @@ Adding `website = "…"` for one of these lets the run find its careers site if 
 Checked again on 2026-11-24 through each company's own careers page: none of the seven runs a public Workday site,
 so no other site name will help. Merck KGaA, Eli Lilly and UCB use Phenom (`careers.<company>.com/global/en`);
 Bayer and BioNTech use SAP SuccessFactors; AbbVie has its own jobs pages; Boehringer Ingelheim's careers page
-returns a 1 KB placeholder to a script. Covering them needs a Phenom or SuccessFactors reader, which is not built.
+returns a 1 KB placeholder to a script. Covering them needs a Phenom or SuccessFactors reader. A Phenom reader was added the same day: the search page
+and each role's page carry their data as JSON (`phApp.ddo`), and one search per keyword found 29 roles at Lilly,
+31 at Merck KGaA and 29 at UCB, with full descriptions on the role pages. Some Phenom sites drop the keyword on
+the second page of results (Merck KGaA: 13 hits, then 915), so later pages are read only while the total holds.
+Bayer and BioNTech (SuccessFactors), AbbVie and Boehringer Ingelheim remain uncovered.
 
 ## Careers pages with no known job system, 2026-11-24
 

@@ -2226,3 +2226,81 @@ def test_an_ashby_board_without_a_name_is_asked_once():
     names = {}
     jw.name_boards([j], names, broken)
     assert names == {}                                                             # a failed request is asked again
+
+
+# --------------------------------------------------------------------------- Phenom
+
+PHENOM = "careers.example.com/global/en"
+
+
+def phenom_page(ddo: dict) -> str:
+    """A Phenom page as served: the data sits in a script as `phApp.ddo = {...};`."""
+    return ("<html><script>var phApp = phApp || {}; phApp.ddo = " + json.dumps(ddo)
+            + "; phApp.experimentData = {};</script></html>")
+
+
+def phenom_search(jobs, total=None):
+    return phenom_page({"eagerLoadRefineSearch": {"status": 200, "hits": len(jobs), "totalHits": total or len(jobs),
+                                                  "data": {"jobs": jobs}}})
+
+
+PHENOM_JOBS = [
+    {"jobId": "94139", "title": "Computational Biologist", "postedDate": "2026-11-20T00:00:00.000+0000",
+     "location": "N/A, N/A, Spain", "multi_location_array": [{"location": "N/A, N/A, Spain"}, {"location": "Remote, Germany"}],
+     "descriptionTeaser": "We are hiring"},
+    {"jobId": "305714", "title": "Praktikant (m/w/d)", "location": "Darmstadt, Hessen, Germany"},
+]
+
+
+def test_phenom_search_dedupes_across_keywords_and_cleans_places():
+    pages = {"bioinformatics": phenom_search(PHENOM_JOBS), "single%20cell": phenom_search(PHENOM_JOBS[:1])}
+    asked = []
+    def fetch(url):
+        asked.append(url)
+        return pages.get(url.split("keywords=")[1].split("&")[0])
+    jobs = jw.fetch_board("Merck KGaA", "phenom", PHENOM, fetch, keywords=["bioinformatics", "single cell"])
+    assert [j.title for j in jobs] == ["Computational Biologist", "Praktikant (m/w/d)"]
+    j = jobs[0]
+    assert (j.ats, j.id, j.slug, j.posted, j.text) == ("phenom", "94139", PHENOM, "2026-11-20", "")
+    assert j.locations == ["Spain", "Remote, Germany"] and j.url == "https://careers.example.com/global/en/job/94139"
+    assert asked[0] == "https://careers.example.com/global/en/search-results?keywords=bioinformatics"
+
+
+def test_phenom_pages_only_while_the_search_holds():
+    # A second page that ignores the keyword (seen live: 13 hits on page one, 915 on page two) ends the search.
+    page1 = phenom_search([{"jobId": str(i), "title": f"Role {i}", "location": "Basel, Switzerland"} for i in range(10)], total=13)
+    page2 = phenom_search([{"jobId": "x", "title": "Manager- A2R Finance", "location": "Seoul"}] * 10, total=915)
+    fetch = lambda url: page2 if "from=10" in url else page1
+    jobs = jw.fetch_board("Merck KGaA", "phenom", PHENOM, fetch, keywords=["bioinformatics"])
+    assert len(jobs) == 10 and "Manager- A2R Finance" not in {j.title for j in jobs}
+
+
+def test_phenom_site_that_is_not_there():
+    for body in (None, "<html>a different careers site</html>"):
+        with pytest.raises(LookupError):
+            jw.fetch_board("X", "phenom", PHENOM, lambda url: body, keywords=["biology"])
+    assert jw.throttle_key("phenom", PHENOM) == "careers.example.com"
+
+
+def test_phenom_detail_fills_the_description():
+    j = jw.fetch_board("Merck KGaA", "phenom", PHENOM, lambda url: phenom_search(PHENOM_JOBS[:1]), keywords=["b"])[0]
+    detail = phenom_page({"jobDetail": {"data": {"job": {
+        "description": "<p>Remote from anywhere in Europe.</p>", "multi_location": [{"location": "Remote, Germany"}]}}}})
+    jw.fill_phenom(j, lambda url: detail if url == j.url else None)
+    assert j.text == "Remote from anywhere in Europe." and j.locations == ["Remote, Germany"]
+    with pytest.raises(LookupError):
+        jw.fill_phenom(j, lambda url: None)
+
+
+def test_run_reads_phenom_details_for_matching_new_roles(tmp_path: Path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["computational biolog"]\n[workday]\nkeywords = ["biology"]\n'
+                   f'[[company]]\nname = "Merck KGaA"\nats = "phenom"\nslug = "{PHENOM}"\n')
+    detail = phenom_page({"jobDetail": {"data": {"job": {"description": "<p>Remote from anywhere in Europe.</p>"}}}})
+    gets = []
+    def fetch(url):
+        gets.append(url)
+        return phenom_search(PHENOM_JOBS) if "search-results" in url else detail
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 24))
+    assert "Computational Biologist" in report and "Merck KGaA" in report and "Europe" in report
+    assert [u for u in gets if "/job/" in u] == ["https://careers.example.com/global/en/job/94139"]

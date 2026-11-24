@@ -1,13 +1,13 @@
 # jobwatch
 
-Polls the public job-board APIs of Ashby, Greenhouse (US and EU), Lever, SmartRecruiters, Workable, Recruitee, Personio and Teamtailor, and the career-site search of Workday (free, no keys), keeps roles whose titles match your keywords, and sorts them by how likely they are to be open to remote work from Europe. New roles since the last run land in a Markdown report, and on GitHub as an issue (which emails you).
+Polls the public job-board APIs of Ashby, Greenhouse (US and EU), Lever, SmartRecruiters, Workable, Recruitee, Personio and Teamtailor, and the career-site search of Workday and Phenom (free, no keys), keeps roles whose titles match your keywords, and sorts them by how likely they are to be open to remote work from Europe. New roles since the last run land in a Markdown report, and on GitHub as an issue (which emails you).
 
 ## Where the companies come from
 
 There's no "search all companies" endpoint on any of these systems; each company has its own board. jobwatch builds its list from six sources, and the last two keep it growing on their own:
 
 1. **Named companies** in `companies.toml`: about 90 hand-picked AI-bio, single-cell, genomics and bioinformatics companies, each with its website. Always checked; any problem with them is listed in the report.
-2. **Large pharma and life-science companies** in `companies_pharma.toml`: Roche, Novartis, AstraZeneca, GSK, Pfizer and nine more whose careers sites run on Workday. Workday has no list of all roles, only a search, so each site is searched for `[workday] keywords` (default: the investor-board keywords), and the detail page of each new role whose title matches is read for its description and full location list (at most `max_details` per run).
+2. **Large pharma and life-science companies** in `companies_pharma.toml`: Roche, Novartis, AstraZeneca, GSK, Pfizer and nine more whose careers sites run on Workday, and Eli Lilly, Merck KGaA and UCB, whose sites run on Phenom. Neither system has a list of all roles, only a search, so each site is searched for `[workday] keywords` (default: the investor-board keywords), and the page of each new role whose title matches is read for its description and full location list (at most `max_details` per run, for both systems together). Phenom sites are only read when pinned; they are not detected from a company's website.
 3. **Y Combinator companies** in `companies_yc.toml`: about 220 active YC biotech, drug discovery, genomics and diagnostics companies with websites, from the open [yc-oss](https://github.com/yc-oss/api) copy of YC's directory. `python jobwatch.py import-yc` regenerates it (the workflow does this monthly); companies already in `companies.toml` are skipped. Add more lists the same way under `[sources] company_files`.
 4. **Investor portfolio boards** (`[[vc_board]]` in `companies.toml`): job boards that venture firms run for all their portfolio companies. jobwatch searches each one for your keywords (`[vc_boards] keywords`), so the board does the filtering. Only boards built on Getro work (the footer says "Powered by Getro"); Consider-based ones (a16z, Sequoia, Greylock and others) currently reject automated requests.
 5. **Learned companies**: whenever a relevant role turns up on an investor board or a discovered board, jobwatch notes which job board it came from and checks that company directly on every later run. `python jobwatch.py learned` prints them as `companies.toml` entries if you want to keep them permanently.
@@ -96,6 +96,7 @@ Edit `companies.toml`. The slug is in the careers URL:
 | `personio` / `personio_com` | `<slug>.jobs.personio.de` / `<slug>.jobs.personio.com` |
 | `teamtailor` | `<slug>.teamtailor.com`, or a company's own careers domain (`careers.example.com`) as the slug when it serves `/jobs.json` |
 | `workday` | `<host>/<site>`, e.g. `roche.wd3.myworkdayjobs.com/roche-ext`: the slug is `<host>/<tenant>/<site>`, where the tenant is the host's first label (`roche.wd3.myworkdayjobs.com/roche/roche-ext`) |
+| `phenom` | `<host>/<locale>/search-results`, e.g. `careers.lilly.com/us/en/search-results`: the slug is `<host>/<locale>` (`careers.lilly.com/us/en`) |
 
 Easiest is to add `website = "https://..."` and let the first run find the board; with only a name it has to guess. Either way it's reported under "Board detection" with sample titles: check they're really that company, then pin `ats` and `slug`. Careers pages that load jobs purely with JavaScript may not contain the link, in which case it falls back to guessing. iCIMS, Taleo and custom careers pages aren't covered. Teamtailor sites are found only through the company website, never guessed from the name, since every Teamtailor name answers.
 

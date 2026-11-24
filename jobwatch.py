@@ -427,10 +427,93 @@ def fill_workday(job: Job, get=fetch_text) -> Job:
     return job
 
 
+# --------------------------------------------------------------------------- Phenom
+
+# Phenom career sites (careers.lilly.com, careers.merckgroup.com, careers.ucb.com) have no public list either. Their
+# search page carries its results as JSON in the page (`phApp.ddo = {...}`), and each role's page carries its full
+# description the same way. The slug is "{host}/{locale path}", e.g. "careers.lilly.com/us/en".
+PHENOM_MAX_PAGES = 3
+
+
+def phenom_ddo(html: str | None) -> dict | None:
+    """The data object a Phenom page is built from, or None when the page has none."""
+    i = html.find("phApp.ddo") if html else -1
+    start = html.find("{", i) if i >= 0 else -1
+    if start < 0:
+        return None
+    try:
+        data = json.JSONDecoder().raw_decode(html, start)[0]
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _phenom_places(items) -> list[str]:
+    """Locations as Phenom writes them ("N/A, N/A, Spain"), without the empty parts."""
+    out = []
+    for x in items or []:
+        loc = x.get("location") if isinstance(x, dict) else x
+        if isinstance(loc, str):
+            parts = [p.strip() for p in loc.split(",") if p.strip() and p.strip().upper() != "N/A"]
+            if parts:
+                out.append(", ".join(parts))
+    return _dedupe(out)
+
+
+def fetch_phenom(company: str, slug: str, keywords: list[str], fetch=fetch_text,
+                 max_pages: int = PHENOM_MAX_PAGES) -> list[Job]:
+    """Roles on a Phenom site that its own search finds for any of `keywords`, without descriptions. Later pages
+    are read only while they report the same total: some sites drop the keyword after the first page."""
+    jobs: dict[str, Job] = {}
+    for word in keywords:
+        base = f"https://{slug}/search-results?keywords={urllib.parse.quote(word)}"
+        total, offset = None, 0
+        for page in range(max_pages):
+            rs = (phenom_ddo(fetch(base if page == 0 else f"{base}&from={offset}&s=1")) or {}).get("eagerLoadRefineSearch")
+            if not isinstance(rs, dict):
+                if page == 0:
+                    raise LookupError(f"phenom site '{slug}' not found")
+                break
+            if total is None:
+                total = rs.get("totalHits") or 0
+            elif rs.get("totalHits") != total:
+                break
+            found = (rs.get("data") or {}).get("jobs") or []
+            for p in found:
+                jid = str(p.get("jobId") or "")
+                if not jid or jid in jobs:
+                    continue
+                places = _phenom_places(p.get("multi_location_array") or [p.get("location")])
+                jobs[jid] = Job(company, "phenom", jid, p.get("title", ""), places, None, f"https://{slug}/job/{jid}",
+                                "", str(p.get("postedDate") or "")[:10], slug=slug)
+            offset += len(found)
+            if not found or offset >= total:
+                break
+    return list(jobs.values())
+
+
+def fill_phenom(job: Job, get=fetch_text) -> Job:
+    """Complete a Phenom role from its page: the full description and every location. Raises when the page can't
+    be read."""
+    detail = ((phenom_ddo(get(job.url)) or {}).get("jobDetail") or {}).get("data") or {}
+    info = detail.get("job") if isinstance(detail, dict) else None
+    if not isinstance(info, dict):
+        raise LookupError(f"no detail for phenom role {job.url}")
+    job.text = strip_html(info.get("description"))
+    job.locations = _phenom_places(info.get("multi_location")) or job.locations
+    return job
+
+
+# Systems read by search, whose roles need their own page for a description (see the detail loop in run).
+DETAIL_READERS = {"workday": fill_workday, "phenom": fill_phenom}
+
+
 def fetch_board(company: str, ats: str, slug: str, fetch=fetch_text, post=None,
                 keywords: list[str] | None = None) -> list[Job]:
     if ats == "workday":
         return fetch_workday(company, slug, keywords or [], post)
+    if ats == "phenom":
+        return fetch_phenom(company, slug, keywords or [], fetch)
     data = load_board(ats, slug, fetch)
     if data is None:
         raise LookupError(f"{ats} board '{slug}' not found")
@@ -2008,7 +2091,8 @@ DISCOVERY_BUDGET: dict[str, int] = {"workable": 2400, "recruitee": 1100, "greenh
 DISCOVERY_INTERVAL: dict[str, float] = {"workable": 1.25, "recruitee": 1.25}
 SYSTEM_NAMES = {"ashby": "Ashby", "greenhouse": "Greenhouse", "greenhouse_eu": "Greenhouse EU", "lever": "Lever",
                 "lever_eu": "Lever EU", "smartrecruiters": "SmartRecruiters", "workable": "Workable",
-                "recruitee": "Recruitee", "personio": "Personio", "personio_com": "Personio (.com)"}
+                "recruitee": "Recruitee", "personio": "Personio", "personio_com": "Personio (.com)",
+                "workday": "Workday", "phenom": "Phenom", "teamtailor": "Teamtailor"}
 
 
 def system_name(ats: str) -> str:
@@ -2041,7 +2125,7 @@ def plan_discovered(boards: dict[str, dict], budgets: dict[str, int],
 def throttle_key(ats: str, slug: str) -> str:
     """What a 429 stops: the whole system, except where each company has its own host (Workday tenants, Teamtailor
     sites on their own domain), where only that host is stopped."""
-    if ats == "workday":
+    if ats in ("workday", "phenom"):
         return slug.split("/", 1)[0].lower()
     if ats == "teamtailor" and "." in slug:
         return slug.lower()
@@ -2486,14 +2570,14 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
                 if url_key(c):
                     state["seen"].setdefault(url_key(c), today.isoformat())
 
-    # Workday searches return no descriptions: read the detail page of new roles that match a title list, at
-    # most max_details per run. A role whose detail can't be read is sorted from its list entry.
+    # Workday and Phenom searches return no descriptions: read the page of new roles that match a title list, at
+    # most max_details per run for both. A role whose detail can't be read is sorted from its list entry.
     stu_titles = [re.compile(p, re.I) for p in stu.get("titles", [])] if stu.get("enabled") else []
     detail_budget = int(wd_cfg.get("max_details", 60))
     for j in by_url.values():
         if detail_budget <= 0:
             break
-        if j.ats != "workday" or j.text or not is_new(j):
+        if j.ats not in DETAIL_READERS or j.text or not is_new(j):
             continue
         if not (title_matches(j.title, include + broad_include, exclude) or any(r.search(j.title) for r in stu_titles)):
             continue
@@ -2502,7 +2586,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
             continue                        # this site answered 429 already: not asked again this run
         detail_budget -= 1
         try:
-            fill_workday(j, fetch)
+            DETAIL_READERS[j.ats](j, fetch)
         except Throttled:
             throttled.add(key)
         except Exception:

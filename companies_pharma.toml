@@ -1,6 +1,8 @@
-# Large pharma and life-science companies whose careers sites run on Workday. Each site was checked with a
-# real search on 2026-11-23; companies whose site did not answer are listed in docs/coverage-notes.md.
-# The slug is {host}/{tenant}/{site}, from the careers address https://{host}/{site}.
+# Large pharma and life-science companies whose careers sites run on Workday or Phenom. Each site was checked
+# with a real search (Workday on 2026-11-23, Phenom on 2026-11-24); companies not covered are listed in
+# docs/coverage-notes.md.
+# Workday: the slug is {host}/{tenant}/{site}, from the careers address https://{host}/{site}.
+# Phenom: the slug is {host}/{locale path}, from the careers address https://{host}/{locale path}/search-results.
 
 [[company]]
 name = "Roche"
@@ -71,3 +73,18 @@ slug = "thermofisher.wd5.myworkdayjobs.com/thermofisher/ThermoFisherCareers"
 name = "Genmab"
 ats = "workday"
 slug = "genmab.wd3.myworkdayjobs.com/genmab/Genmab_Careers_Site"
+
+[[company]]
+name = "Eli Lilly"
+ats = "phenom"
+slug = "careers.lilly.com/us/en"
+
+[[company]]
+name = "Merck KGaA"
+ats = "phenom"
+slug = "careers.merckgroup.com/global/en"
+
+[[company]]
+name = "UCB"
+ats = "phenom"
+slug = "careers.ucb.com/global/en"
