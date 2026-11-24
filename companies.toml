@@ -126,6 +126,8 @@ file = ".jobwatch/discovered.json"
 [discovery.budget]
 workable = 2400
 recruitee = 1100
+greenhouse = 600
+greenhouse_eu = 250
 
 [discovery.interval]
 workable = 1.25

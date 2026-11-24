@@ -1873,3 +1873,14 @@ def test_a_name_that_does_not_resolve_is_a_network_problem_not_a_gone_board():
     for ats in ("recruitee", "personio", "personio_com", "workable"):
         assert not jw.board_is_gone(ats, dns_down)
     assert jw.board_is_gone("recruitee", LookupError("recruitee board 'x' not found"))
+
+
+def test_greenhouse_boards_are_read_on_a_rotation_too():
+    # Greenhouse answered 429 after about 1,270 requests in three live runs (named, learned and discovered boards
+    # together), and EU boards, read last, were never reached. Both now have a budget that, with ~270 named and
+    # learned Greenhouse boards, stays under that.
+    boards = {f"{a}:{i}": {"ats": a, "slug": f"{a[:2]}{i}"} for a, n in (("greenhouse", 1000), ("greenhouse_eu", 500))
+              for i in range(n)}
+    todo, waiting = jw.plan_discovered(boards, jw.DISCOVERY_BUDGET, date(2026, 11, 24))
+    counts = {a: sum(1 for _, x, _ in todo if x == a) for a in ("greenhouse", "greenhouse_eu")}
+    assert counts == {"greenhouse": 600, "greenhouse_eu": 250} and waiting == {"greenhouse": 400, "greenhouse_eu": 250}

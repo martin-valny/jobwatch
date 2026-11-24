@@ -24,11 +24,20 @@ So both systems are read on their own paced thread, and a run reads as many boar
 |---|---|---|---|
 | Workable | 1.25 | 2,400 | about 2 days |
 | Recruitee | 1.25 | 1,100 | every run |
+| Greenhouse | none | 600 | about 3 runs |
+| Greenhouse EU | none | 250 | about 2 runs |
 
 These are the defaults in `jobwatch.py` (`DISCOVERY_INTERVAL`, `DISCOVERY_BUDGET`) and can be changed under
-`[discovery.budget]` and `[discovery.interval]` in `companies.toml`. Ashby, Greenhouse and Personio answered 200 of
-200 at 16 parallel and stay unlimited. If a 429 comes anyway, the run stops asking that system and its remaining
-boards wait for the next run.
+`[discovery.budget]` and `[discovery.interval]` in `companies.toml`. Ashby and Personio answered 200 of 200 at 16
+parallel and stay unlimited. If a 429 comes anyway, the run stops asking that system and its remaining boards wait
+for the next run.
+
+Greenhouse also answered 200 of 200 at first, but in three full live runs on 2026-11-23 and 24 it answered 429
+after about 1,270 to 1,760 boards (named, learned and discovered together). EU-hosted boards use the same API and
+were read last, so none of the 483 was reached. Greenhouse and Greenhouse EU therefore have budgets too (600 and
+250, no pacing); with about 270 named and learned Greenhouse boards that keeps a run near 1,120 requests.
+
+A run with nothing throttled takes 50 to 55 minutes, almost all of it the Workable lane (2,400 boards at 1.25 s).
 
 ## Workday sites checked for companies_pharma.toml, 2026-11-23
 
