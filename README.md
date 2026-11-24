@@ -57,7 +57,10 @@ python jobwatch.py run --out report.md --digest digest.md --public-digest public
 
 - `digest.md` is the GitHub issue body: one or two lines per role, grouped like the report, with no "why" lines
   (the evidence stays in `report.md`, attached to the workflow run). It stays under GitHub's limit for an issue:
-  past 60,000 characters it stops between roles and says how many were left out.
+  past 60,000 characters it stops between roles and says how many were left out. "New" counts the roles that open
+  the issue. A board found by discovery is shown under the company name the board gives (Greenhouse, Workable and
+  Recruitee give one), and a role posted with the same title, places and full description on two boards is listed
+  once.
 - `public.md` is the same format with nothing personal in it: only the groups in `[public_digest] groups`, no fit
   scores, no summaries (they are the model's words, not the posting's), no student or broader sections, and a
   plain `⚠ check` instead of any internal note. It is only written,
@@ -65,7 +68,7 @@ python jobwatch.py run --out report.md --digest digest.md --public-digest public
 
 ```markdown
 # jobwatch, 2026-11-24
-3 new roles in Europe-wide, unclear or several-country groups; 9 in all.
+3 new roles, 9 in all.
 
 ## Remote, with a Europe signal
 - **[Computational Biologist](https://…)** · Proxima · anywhere · senior · EUR 90–110k · fit 8 ⚠ check

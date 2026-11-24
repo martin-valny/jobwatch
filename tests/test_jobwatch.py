@@ -2108,4 +2108,58 @@ def test_digest_orders_each_group_like_the_report():
 def test_digest_count_includes_new_student_and_broad_roles():
     d = jw.render_digest([], date(2026, 11, 24), students=[djob("S", verdict="europe-onsite")],
                          broad=[djob("B", verdict="us-remote")])
-    assert d.splitlines()[1].startswith("1 new role in")
+    assert d.splitlines()[1] == "1 new role, 2 in all."
+
+
+# --------------------------------------------------------------------------- digest polish
+
+def test_digest_header_is_one_short_line():
+    jobs = [djob("A", verdict="us-remote"), djob("B"), djob("C", verdict="remote-unclear")]
+    assert jw.render_digest(jobs, date(2026, 11, 24)).splitlines()[1] == "2 new roles, 3 in all."
+    one = jw.render_digest([djob("B")], date(2026, 11, 24), students=[djob("S")])
+    assert one.splitlines()[1] == "2 new roles, 2 in all."
+    assert jw.render_digest([djob("B")], date(2026, 11, 24)).splitlines()[1] == "1 new role, 1 in all."
+
+
+def test_discovered_boards_show_the_name_the_board_gives():
+    # A discovered board is known only by its slug ("pfm"); the board itself names the company. The name used in
+    # saved state (job.company) stays the slug, so nothing already seen or read looks new.
+    gh = {"jobs": [{**GREENHOUSE["jobs"][1], "company_name": "Precision for Medicine"}]}
+    j = jw.parse_greenhouse("pfm", gh, "greenhouse", "pfm")[0]
+    assert (j.company, j.shown) == ("pfm", "Precision for Medicine")
+    assert jw.parse_greenhouse("Acme Bio", gh, "greenhouse", "pfm")[0].shown == "Acme Bio"     # a name you chose stays
+    assert jw.parse_workable("acme-w", {**WORKABLE, "name": "Acme Robotics"}, "workable", "acme-w")[0].shown == "Acme Robotics"
+    rc = {"offers": [{**RECRUITEE["offers"][0], "company_name": "Accso – Accelerated Solutions GmbH"}]}
+    assert jw.parse_recruitee("accso", rc, "recruitee", "accso")[0].shown == "Accso – Accelerated Solutions GmbH"
+    assert jw.parse_lever("brillio-2", LEVER, "lever", "brillio-2")[0].shown == "brillio-2"   # Lever gives no name
+    j.verdict = "europe-remote"
+    assert " · Precision for Medicine · " in jw._digest_line(j)[0]
+    assert ", Precision for Medicine · " in "\n".join(jw._verdict_groups([j], "##"))
+
+
+def test_the_same_posting_on_two_boards_is_listed_once(tmp_path: Path):
+    # Two related companies posted the identical role (same title, places and 9,741-character text) on two boards.
+    text = "Principal Biostatistician leading statistical work on oncology trials. " * 10
+    def board(i):
+        return {"jobs": [{"id": i, "title": "Principal Biostatistician", "location": "Remote, Poland", "isListed": True,
+                          "jobUrl": f"https://jobs.ashbyhq.com/b{i}/{i}", "descriptionPlain": text}]}
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["biostatistician"]\n'
+                   '[[company]]\nname = "Precision for Medicine"\nats = "ashby"\nslug = "b1"\n'
+                   '[[company]]\nname = "Precision Medicine Group"\nats = "ashby"\nslug = "b2"\n')
+    fetch = fake_fetch({("ashby", "b1"): board(1), ("ashby", "b2"): board(2)})
+    report, n = jw.run(cfg, tmp_path / "s.json", tmp_path / "r.md", False, fetch, today=date(2026, 11, 24),
+                       digest_out=tmp_path / "d.md")
+    assert report.count("Principal Biostatistician") == 1 and (tmp_path / "d.md").read_text().count("- **[") == 1
+    # Short or empty descriptions are not proof of the same posting.
+    short = {("ashby", "b1"): {"jobs": [{**board(1)["jobs"][0], "descriptionPlain": "Join us."}]},
+             ("ashby", "b2"): {"jobs": [{**board(2)["jobs"][0], "descriptionPlain": "Join us."}]}}
+    report, n = jw.run(cfg, tmp_path / "s2.json", None, False, fake_fetch(short), today=date(2026, 11, 24))
+    assert report.count("Principal Biostatistician") == 2
+
+
+def test_digest_cut_line_says_role_for_one():
+    jobs = [djob(f"Role {i}", summary="x" * 150) for i in range(30)]
+    full = jw.render_digest(jobs, date(2026, 11, 24))
+    d = jw.render_digest(jobs, date(2026, 11, 24), limit=len(full) - 10)
+    assert d.rstrip().splitlines()[-1] == "…and 1 more role; the full report is attached to the workflow run."

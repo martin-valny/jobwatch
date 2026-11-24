@@ -68,6 +68,12 @@ class Job:
     skills: list[str] = field(default_factory=list)  # tools and methods the posting asks for (model reading)
     fit: int | None = None  # how well the role fits [profile] (see fit); None when there is no profile
     fit_why: list[str] = field(default_factory=list)
+    display: str = ""  # the company name the board gives, for a board known only by its slug (see board_name)
+
+    @property
+    def shown(self) -> str:
+        """The company name for people to read; `company` stays as saved state knows it."""
+        return self.display or self.company
 
     @property
     def key(self) -> str:
@@ -218,6 +224,12 @@ def parse_ashby(company: str, data, ats: str, slug: str) -> list[Job]:
     return jobs
 
 
+def board_name(company: str, slug: str, given) -> str:
+    """The name a board gives for its company, used only when the company is known by nothing but the slug (a
+    discovered board); a name you chose stays."""
+    return given.strip() if company == slug and isinstance(given, str) and given.strip() else ""
+
+
 def parse_greenhouse(company: str, data, ats: str, slug: str) -> list[Job]:
     if not isinstance(data, dict) or not isinstance(data.get("jobs"), list):
         return []
@@ -227,6 +239,7 @@ def parse_greenhouse(company: str, data, ats: str, slug: str) -> list[Job]:
         jobs.append(Job(
             company, ats, str(j.get("id", "")), j.get("title", ""), _dedupe(locs), None,
             j.get("absolute_url", ""), strip_html(j.get("content")), (j.get("updated_at") or "")[:10],
+            display=board_name(company, slug, j.get("company_name")),
         ))
     return jobs
 
@@ -283,7 +296,8 @@ def parse_workable(company: str, data, ats: str, slug: str) -> list[Job]:
         merged[code] = Job(company, ats, code, j.get("title", ""), _dedupe(locs), remote,
                            j.get("url") or j.get("shortlink") or j.get("application_url") or "",
                            strip_html(j.get("description")),
-                           (j.get("published_on") or j.get("created_at") or "")[:10])
+                           (j.get("published_on") or j.get("created_at") or "")[:10],
+                           display=board_name(company, slug, data.get("name")))
     return list(merged.values())
 
 
@@ -299,7 +313,8 @@ def parse_recruitee(company: str, data, ats: str, slug: str) -> list[Job]:
         jobs.append(Job(company, ats, str(j.get("id", "")), j.get("title", ""), _dedupe(locs), remote,
                         j.get("careers_url") or j.get("careersUrl") or j.get("url") or "",
                         strip_html((j.get("description") or "") + " " + (j.get("requirements") or "")),
-                        (j.get("published_at") or j.get("created_at") or "")[:10]))
+                        (j.get("published_at") or j.get("created_at") or "")[:10],
+                        display=board_name(company, slug, j.get("company_name"))))
     return jobs
 
 
@@ -1025,7 +1040,7 @@ def _posting(job: Job, cut: bool = True) -> str:
     if cut and len(text) > MAX_POSTING_CHARS:
         text = text[:MAX_POSTING_CHARS] + "\n(posting cut at 12,000 characters)"
     form = f"Application form location choices: {'; '.join(job.form)}\n" if job.form else ""
-    return (f"Title: {job.title}\nCompany: {job.company}\nLocations: {'; '.join(job.locations)}\n{form}"
+    return (f"Title: {job.title}\nCompany: {job.shown}\nLocations: {'; '.join(job.locations)}\n{form}"
             f"Posting:\n{text}")
 
 
@@ -2072,7 +2087,7 @@ def _group_order(verdict: str):
     """Sort key inside a group: best fit first (when a profile is set), then company and title so the order is
     stable between runs; the one-country group stays sorted by country first."""
     return lambda j: (j.where.lower() if verdict == "country-remote" else "", -(getattr(j, "fit", None) or 0),
-                      j.company.lower(), j.title)
+                      j.shown.lower(), j.title)
 
 
 def _verdict_groups(jobs: list[Job], level: str) -> list[str]:
@@ -2084,7 +2099,7 @@ def _verdict_groups(jobs: list[Job], level: str) -> list[str]:
         out += [f"{level} {label}", ""]
         for j in group:
             posted = f", posted {j.posted}" if j.posted else ""
-            out.append(f"- **[{j.title}]({j.url})**, {j.company} · {'; '.join(j.locations) or 'no location'}{posted}")
+            out.append(f"- **[{j.title}]({j.url})**, {j.shown} · {'; '.join(j.locations) or 'no location'}{posted}")
             if j.fit is not None:
                 out.append(f"  - fit: {j.fit}" + (f" ({', '.join(j.fit_why)})" if j.fit_why else ""))
             if role := " · ".join(x for x in (j.seniority.replace("_", " "), j.salary) if x):
@@ -2107,12 +2122,7 @@ def _verdict_groups(jobs: list[Job], level: str) -> list[str]:
 
 # --------------------------------------------------------------------------- digest
 
-# Short names of the groups, for the digest's count line ("3 new roles in Europe-wide or unclear groups").
-GROUP_WORDS = {"europe-remote": "Europe-wide", "remote-unclear": "unclear", "europe-partial": "several-country",
-               "country-remote": "one- or two-country", "us-remote": "US or Canada", "elsewhere-remote": "elsewhere",
-               "office-required": "office-required", "europe-onsite": "European office", "flag-only": "flag-only",
-               "other": "other"}
-DIGEST_CUT = "…and {n} more roles; the full report is attached to the workflow run."
+DIGEST_CUT = "…and {n} more role{s}; the full report is attached to the workflow run."
 _MD_SPECIAL = re.compile(r"([\\\[\]*_|])")
 
 
@@ -2128,18 +2138,12 @@ def _digest_line(job: Job, public: bool = False) -> list[str]:
     url = job.url.replace(" ", "%20").replace("(", "%28").replace(")", "%29")
     where = job.where or cut_words("; ".join(job.locations), 60)
     fit_ = getattr(job, "fit", None)
-    parts = [f"**[{_md(job.title)}]({url})**", _md(job.company), _md(where),
+    parts = [f"**[{_md(job.title)}]({url})**", _md(job.shown), _md(where),
              _md(getattr(job, "seniority", "").replace("_", " ")), _md(getattr(job, "salary", "")),
              "" if public or fit_ is None else f"fit {fit_}"]
     line = "- " + " · ".join(p for p in parts if p) + (" ⚠ check" if job.verify else "")
     summary = "" if public else getattr(job, "summary", "")   # the model's paraphrase, not the posting's text
     return [line] + ([f"  {_md(cut_words(summary, 200))}"] if summary else [])
-
-
-def _either(words: list[str]) -> str:
-    if len(words) <= 1:
-        return "".join(words)
-    return ", ".join(words[:-1]) + " or " + words[-1]
 
 
 # Group headings for the public digest: the same groups without notes meant for the user.
@@ -2169,12 +2173,10 @@ def render_digest(jobs: list[Job], today: date, *, title: str = "jobwatch", grou
     if not total:
         return f"No new roles in \"{title}\" on {today.isoformat()}.\n"
     new = sum(1 for j in jobs if j.verdict in notify and j.verdict in shown) + extra_new
-    in_groups = _either([GROUP_WORDS.get(v, v) for v in VERDICTS if v in notify and v in shown]) or "the notify"
-    out = [f"# {title}, {today.isoformat()}",
-           f"{new} new role{'' if new == 1 else 's'} in {in_groups} groups"
-           + (" and the student and broader sections" if extra_new else "") + f"; {total} in all.", ""]
+    # "new" counts what opens the issue: new roles in the notify groups, student roles, notify-group broader ones
+    out = [f"# {title}, {today.isoformat()}", f"{new} new role{'' if new == 1 else 's'}, {total} in all.", ""]
     size = sum(len(l) + 1 for l in out)
-    reserve = len(DIGEST_CUT.format(n=total)) + 2
+    reserve = len(DIGEST_CUT.format(n=total, s="s")) + 2
     written, full = 0, False
     for head, js in sections:
         block = [f"## {head}"]
@@ -2193,7 +2195,7 @@ def render_digest(jobs: list[Job], today: date, *, title: str = "jobwatch", grou
         if full:
             break
     if written < total:
-        out.append(DIGEST_CUT.format(n=total - written))
+        out.append(DIGEST_CUT.format(n=total - written, s="" if total - written == 1 else "s"))
     return "\n".join(out).rstrip() + "\n"
 
 
@@ -2232,6 +2234,24 @@ def render(jobs: list[Job], total: int, n_boards: int, notes, errors, show_all: 
     if errors:
         out += ["## Errors", ""] + [f"- {e}" for e in errors] + [""]
     return "\n".join(out)
+
+
+SAME_POSTING_MIN_TEXT = 300  # characters of description needed before two postings count as the same one
+
+
+def same_posting_once(by_url: dict[str, Job]) -> dict[str, Job]:
+    """Related companies sometimes post one role on two boards: same title, same places, same full text. Keep the
+    first (named boards come before discovered ones). A short or empty description is not proof."""
+    seen, out = set(), {}
+    for url, j in by_url.items():
+        text = " ".join(j.text.split())
+        if len(text) >= SAME_POSTING_MIN_TEXT:
+            sig = (j.title.strip().lower(), tuple(sorted(l.lower() for l in j.locations)), text)
+            if sig in seen:
+                continue
+            seen.add(sig)
+        out[url] = j
+    return out
 
 
 def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=fetch_text,
@@ -2367,6 +2387,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         c = canon_url(j.url) if j.url.startswith("http") else j.key
         if c not in by_url or (by_url[c].ats.startswith("getro:") and not j.ats.startswith("getro:")):
             by_url[c] = j
+    by_url = same_posting_once(by_url)
     title_hits = [j for j in by_url.values() if title_matches(j.title, include, exclude)]
 
     # Discovered boards that had a matching role are read first on later runs (see plan_discovered).
