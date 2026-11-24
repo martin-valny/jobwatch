@@ -58,3 +58,16 @@ Did not answer at the addresses tried (HTTP 422, or 401 for one AbbVie address);
 | UCB | `ucb.wd3…/ucb/UCB_Careers`, `…/ucb` |
 
 Adding `website = "…"` for one of these lets the run find its careers site if the website links to it.
+
+Checked again on 2026-11-24 through each company's own careers page: none of the seven runs a public Workday site,
+so no other site name will help. Merck KGaA, Eli Lilly and UCB use Phenom (`careers.<company>.com/global/en`);
+Bayer and BioNTech use SAP SuccessFactors; AbbVie has its own jobs pages; Boehringer Ingelheim's careers page
+returns a 1 KB placeholder to a script. Covering them needs a Phenom or SuccessFactors reader, which is not built.
+
+## Careers pages with no known job system, 2026-11-24
+
+`unresolved` put 67 named companies under "careers page has no known job system". Their pages (homepage, up to
+three careers links, `/careers`, `/jobs`) were searched for 40 job-system fingerprints: 48 mention none (most
+load their listings with JavaScript or list roles as plain text), 11 only give an email address, 3 only link to
+LinkedIn, and one each mention Oracle, Dover, Gem, Notion or a Greenhouse embed. No system is common enough to
+be worth a new reader.
