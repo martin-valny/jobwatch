@@ -17,7 +17,6 @@ import html
 import json
 import os
 import re
-import socket
 import sys
 import threading
 import time
@@ -1837,15 +1836,10 @@ def load_companies(cfg: dict, config_dir: Path) -> list[dict]:
 
 # --------------------------------------------------------------------------- run
 
-SUBDOMAIN_ATS = {"recruitee", "personio", "personio_com"}
-
-
 def board_is_gone(ats: str, e: Exception) -> bool:
-    """404 / not-a-board, or (for subdomain-based boards) a name that no longer resolves."""
-    if isinstance(e, LookupError):
-        return True
-    return (ats in SUBDOMAIN_ATS and isinstance(e, urllib.error.URLError)
-            and isinstance(e.reason, socket.gaierror))
+    """404 / not-a-board. A name that does not resolve is not proof: the subdomain-based systems (Recruitee,
+    Personio) answer DNS for any company name, so a lookup failure means the network is down."""
+    return isinstance(e, LookupError)
 
 
 # Boards per run and seconds between requests for discovered boards of systems that throttle; measured in

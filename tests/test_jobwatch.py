@@ -1862,3 +1862,14 @@ def test_board_detection_is_spread_over_runs():
     assert state["resolved"]["Old"]["checked"] == "2026-11-10"
     assert any("1 company waits" in n for n in notes)
     assert jw.DETECT_PER_RUN == 25
+
+
+def test_a_name_that_does_not_resolve_is_a_network_problem_not_a_gone_board():
+    # Recruitee and Personio answer DNS for any company name (checked 2026-11-24 with a made-up name), so a lookup
+    # failure means the network is down. Treating it as "gone" pruned 125 live Recruitee boards in a run during
+    # which the machine's network dropped.
+    import socket, urllib.error
+    dns_down = urllib.error.URLError(socket.gaierror(8, "nodename nor servname provided, or not known"))
+    for ats in ("recruitee", "personio", "personio_com", "workable"):
+        assert not jw.board_is_gone(ats, dns_down)
+    assert jw.board_is_gone("recruitee", LookupError("recruitee board 'x' not found"))
