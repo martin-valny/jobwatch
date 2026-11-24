@@ -879,11 +879,10 @@ def name_boards(jobs: list[Job], names: dict, post=None, limit: int = NAME_LOOKU
         except Throttled:
             stop.set()
             return
-        except Exception:
+        except Exception:          # a failed request: asked again on a later run
             return
-        if isinstance(name, str) and name.strip():
-            with lock:
-                names[f"ashby:{slug}"] = name.strip()
+        with lock:                 # an answer without a name is remembered too, so it is not asked every run
+            names[f"ashby:{slug}"] = name.strip() if isinstance(name, str) else ""
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
         list(ex.map(look, todo))
@@ -2286,17 +2285,20 @@ def render(jobs: list[Job], total: int, n_boards: int, notes, errors, show_all: 
 SAME_POSTING_MIN_TEXT = 300  # characters of description needed before two postings count as the same one
 
 
-def same_posting_once(by_url: dict[str, Job]) -> dict[str, Job]:
+def same_posting_once(by_url: dict[str, Job], twins: dict[int, list[Job]] | None = None) -> dict[str, Job]:
     """Related companies sometimes post one role on two boards: same title, same places, same full text. Keep the
-    first (named boards come before discovered ones). A short or empty description is not proof."""
-    seen, out = set(), {}
+    first (named boards come before discovered ones). A short or empty description is not proof. The copies left
+    out are added to `twins` under id() of the one kept, so they can be marked seen with it."""
+    first, out = {}, {}
     for url, j in by_url.items():
         text = " ".join(j.text.split())
         if len(text) >= SAME_POSTING_MIN_TEXT:
             sig = (j.title.strip().lower(), tuple(sorted(l.lower() for l in j.locations)), text)
-            if sig in seen:
+            if sig in first:
+                if twins is not None:
+                    twins.setdefault(id(first[sig]), []).append(j)
                 continue
-            seen.add(sig)
+            first[sig] = j
         out[url] = j
     return out
 
@@ -2434,7 +2436,8 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         c = canon_url(j.url) if j.url.startswith("http") else j.key
         if c not in by_url or (by_url[c].ats.startswith("getro:") and not j.ats.startswith("getro:")):
             by_url[c] = j
-    by_url = same_posting_once(by_url)
+    twins: dict[int, list[Job]] = {}     # copies of a posting left out, by id() of the one shown
+    by_url = same_posting_once(by_url, twins)
     title_hits = [j for j in by_url.values() if title_matches(j.title, include, exclude)]
 
     # Discovered boards that had a matching role are read first on later runs (see plan_discovered).
@@ -2473,13 +2476,15 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         return f"url:{canon_url(j.url)}" if j.url.startswith("http") else None
 
     def is_new(j):
-        return j.key not in state["seen"] and url_key(j) not in state["seen"]
+        # a posting shown before under another board's copy is not new
+        return all(c.key not in state["seen"] and url_key(c) not in state["seen"] for c in [j] + twins.get(id(j), []))
 
     def mark_seen(js):
         for j in js:
-            state["seen"].setdefault(j.key, today.isoformat())
-            if url_key(j):
-                state["seen"].setdefault(url_key(j), today.isoformat())
+            for c in [j] + twins.get(id(j), []):
+                state["seen"].setdefault(c.key, today.isoformat())
+                if url_key(c):
+                    state["seen"].setdefault(url_key(c), today.isoformat())
 
     # Workday searches return no descriptions: read the detail page of new roles that match a title list, at
     # most max_details per run. A role whose detail can't be read is sorted from its list entry.

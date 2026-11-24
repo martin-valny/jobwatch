@@ -59,8 +59,8 @@ python jobwatch.py run --out report.md --digest digest.md --public-digest public
   (the evidence stays in `report.md`, attached to the workflow run). It stays under GitHub's limit for an issue:
   past 60,000 characters it stops between roles and says how many were left out. "New" counts the roles that open
   the issue. A board found by discovery is shown under the company name the board gives (Greenhouse, Workable and
-  Recruitee give one; for Ashby it is looked up once per board and kept in the state file; Lever and Personio
-  boards keep their slug), and a role posted with the same title, places and full description on two boards is listed
+  Recruitee give one; for Ashby it is looked up once per board and kept in the state file; boards found on
+  the other systems keep their slug), and a role posted with the same title, places and full description on two boards is listed
   once.
 - `public.md` is the same format with nothing personal in it: only the groups in `[public_digest] groups`, no fit
   scores, no summaries (they are the model's words, not the posting's), no student or broader sections, and a

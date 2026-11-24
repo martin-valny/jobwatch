@@ -2180,10 +2180,49 @@ def test_ashby_boards_known_by_slug_get_their_name_once():
     jobs = [ajob("sandboxaq", "sandboxaq"), ajob("sandboxaq", "sandboxaq"), ajob("Acme Bio", "acme"), ajob("gone", "gone")]
     names = {}
     assert jw.name_boards(jobs, names, post) == 2                           # one request per board, never for named ones
-    assert [j.shown for j in jobs] == ["SandboxAQ", "SandboxAQ", "Acme Bio", "gone"] and names == {"ashby:sandboxaq": "SandboxAQ"}
+    assert [j.shown for j in jobs] == ["SandboxAQ", "SandboxAQ", "Acme Bio", "gone"] and names == {"ashby:sandboxaq": "SandboxAQ", "ashby:gone": ""}
     asked.clear()
     later = [ajob("sandboxaq", "sandboxaq")]
     assert jw.name_boards(later, names, post, limit=0) == 0 and later[0].shown == "SandboxAQ" and asked == []
     def throttled(url, body):
         raise jw.Throttled("HTTP 429")
     assert jw.name_boards([ajob("x", "x"), ajob("y", "y")], {}, throttled, workers=1) == 1   # stops at the first 429
+
+
+def test_a_hidden_duplicate_counts_as_seen_with_the_one_shown(tmp_path: Path):
+    # Review finding: only the copy shown was marked seen, so the hidden copy came back as new when its board was
+    # read alone later (rotation), and the shown copy came back when a board read later won the tie.
+    text = "Principal Biostatistician leading statistical work on oncology trials. " * 10
+    def board(i):
+        return {"jobs": [{"id": i, "title": "Principal Biostatistician", "location": "Remote, Europe", "isListed": True,
+                          "jobUrl": f"https://jobs.ashbyhq.com/b{i}/{i}", "descriptionPlain": text}]}
+    fetch = fake_fetch({("ashby", "b1"): board(1), ("ashby", "b2"): board(2)})
+    head = '[filters]\ninclude_titles = ["biostatistician"]\n'
+    one = '[[company]]\nname = "Precision for Medicine"\nats = "ashby"\nslug = "b1"\n'
+    two = '[[company]]\nname = "Precision Medicine Group"\nats = "ashby"\nslug = "b2"\n'
+    cfg, state = tmp_path / "c.toml", tmp_path / "s.json"
+    cfg.write_text(head + one + two)
+    assert jw.run(cfg, state, None, False, fetch, today=date(2026, 11, 24))[1] == 1
+    cfg.write_text(head + two)                                                    # only the hidden copy's board
+    assert jw.run(cfg, state, None, False, fetch, today=date(2026, 11, 25))[1] == 0
+    state2 = tmp_path / "s2.json"
+    jw.run(cfg, state2, None, False, fetch, today=date(2026, 11, 24))             # b2's copy seen first
+    cfg.write_text(head + one + two)                                              # now b1's copy is the one shown
+    assert jw.run(cfg, state2, None, False, fetch, today=date(2026, 11, 25))[1] == 0
+
+
+def test_an_ashby_board_without_a_name_is_asked_once():
+    asked = []
+    def post(url, body):
+        asked.append(body["variables"]["organizationHostedJobsPageName"])
+        return json.dumps({"data": {"organization": None}})
+    j = jw.Job("nameless", "ashby", "1", "t", ["Remote"], None, "u", "x")
+    j.slug = "nameless"
+    names = {}
+    assert jw.name_boards([j], names, post) == 1 and names == {"ashby:nameless": ""} and j.shown == "nameless"
+    assert jw.name_boards([j], names, post) == 0 and asked == ["nameless"]
+    def broken(url, body):
+        raise OSError("connection reset")
+    names = {}
+    jw.name_boards([j], names, broken)
+    assert names == {}                                                             # a failed request is asked again
