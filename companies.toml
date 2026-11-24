@@ -112,6 +112,7 @@ max = 50
 
 [settings]
 max_workers = 16   # parallel requests when checking boards
+max_detect = 25    # companies whose job board is looked for per run (new ones first); the rest wait
 
 # Boards found by `python jobwatch.py discover` (Common Crawl). Thousands of
 # companies, mostly general tech; the title filter keeps only relevant roles.

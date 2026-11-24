@@ -1844,3 +1844,21 @@ def test_greenhouse_eu_boards_are_read_through_the_one_greenhouse_api():
     assert jw.board_url("greenhouse_eu", "ebury") == "https://boards-api.greenhouse.io/v1/boards/ebury/jobs?content=true"
     assert jw.throttle_key("greenhouse_eu", "ebury") == jw.throttle_key("greenhouse", "acme") == "greenhouse"
     assert "greenhouse_eu" in jw.NOT_GUESSED
+
+
+def test_board_detection_is_spread_over_runs():
+    # Re-checking every company without a board on the same day sent thousands of guesses at once and Workable
+    # and Personio answered 429 before the boards were read (live run, 2026-11-24). A run now detects at most
+    # `limit` companies: never-checked ones first, then the longest unchecked.
+    asked = []
+    def fetch(url):
+        asked.append(url)
+        return None
+    companies = [{"name": n} for n in ["New A", "New B", "Old", "Older", "Recent"]]
+    state = {"resolved": {"Old": {"ats": None, "checked": "2026-11-10"}, "Older": {"ats": None, "checked": "2026-11-01"},
+                          "Recent": {"ats": None, "checked": "2026-11-23"}}}
+    boards, notes = jw.resolve_boards(companies, state, date(2026, 11, 24), fetch, limit=3)
+    assert {n for n, v in state["resolved"].items() if v["checked"] == "2026-11-24"} == {"New A", "New B", "Older"}
+    assert state["resolved"]["Old"]["checked"] == "2026-11-10"
+    assert any("1 company waits" in n for n in notes)
+    assert jw.DETECT_PER_RUN == 25

@@ -34,6 +34,7 @@ from pathlib import Path
 UA = "Mozilla/5.0 (compatible; jobwatch/0.2; personal job-search script)"
 TIMEOUT = 20
 REPROBE_AFTER_DAYS = 7
+DETECT_PER_RUN = 25  # companies whose board is looked for in one run; [settings] max_detect overrides it
 
 MAX_PAGES = 10  # SmartRecruiters pages of 100
 
@@ -1503,8 +1504,9 @@ def _names(names: list[str], limit: int = 25) -> str:
 
 
 def resolve_boards(companies: list[dict], state: dict, today: date, fetch=fetch_text, known=frozenset(),
-                   workers: int = 8):
-    """Return [(name, ats, slug)] plus a few summary notes about board detection."""
+                   workers: int = 8, limit: int = DETECT_PER_RUN):
+    """Return [(name, ats, slug)] plus a few summary notes about board detection. At most `limit` companies are
+    detected per run (never-checked ones first, then the longest unchecked); the rest wait for later runs."""
     boards, to_detect = [], []
     for c in companies:
         name = c["name"]
@@ -1519,6 +1521,10 @@ def resolve_boards(companies: list[dict], state: dict, today: date, fetch=fetch_
         elif cached.get("ats"):
             boards.append((name, cached["ats"], cached["slug"]))
 
+    # Name guessing sends dozens of requests per company to every job system; checking every company at once made
+    # Workable and Personio answer 429 before the boards themselves were read.
+    to_detect.sort(key=lambda c: (c["name"] in state["resolved"], state["resolved"].get(c["name"], {}).get("checked", "")))
+    to_detect, waiting = to_detect[:max(0, limit)], len(to_detect) - max(0, limit)
     with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
         results = list(ex.map(lambda c: _detect(c, fetch, known), to_detect))
 
@@ -1557,6 +1563,9 @@ def resolve_boards(companies: list[dict], state: dict, today: date, fetch=fetch_
     if unreachable:
         notes.append(f"Could not reach job boards for {_n(len(unreachable), 'company')}; will retry next run: "
                      f"{_names(unreachable)}.")
+    if waiting > 0:
+        notes.append(f"{_n(waiting, 'company')} {'waits' if waiting == 1 else 'wait'} for board detection on a later "
+                     f"run (at most {limit} per run, so the job systems are not flooded with guesses).")
     return boards, notes
 
 
@@ -2044,7 +2053,8 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
 
     state = load_state(state_path)
     state.setdefault("learned", {})
-    boards, notes = resolve_boards(companies, state, today, fetch, known, workers=min(workers, 8))
+    boards, notes = resolve_boards(companies, state, today, fetch, known, workers=min(workers, 8),
+                                   limit=int(cfg.get("settings", {}).get("max_detect", DETECT_PER_RUN)))
     named = {(ats, slug.lower()) for _, ats, slug in boards}
     learned = [(b["company"], b["ats"], b["slug"]) for b in state["learned"].values()
                if (b["ats"], b["slug"].lower()) not in named]
