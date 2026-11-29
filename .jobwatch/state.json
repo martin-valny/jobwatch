@@ -1856,6 +1856,14 @@
    "slug": "anaplan",
    "via": "discovered boards"
   },
+  "greenhouse:anthropic": {
+   "ats": "greenhouse",
+   "company": "Anthropic",
+   "example": "Senior Engineer, Bioinformatics",
+   "first_seen": "2026-11-29",
+   "slug": "anthropic",
+   "via": "investor board generalcatalyst"
+  },
   "greenhouse:apartmentiq": {
    "ats": "greenhouse",
    "company": "apartmentiq",
@@ -6670,6 +6678,7 @@
   "greenhouse:figure:8934097002": "2026-11-13",
   "greenhouse:galaxydigitalservices:6163325004": "2026-11-03",
   "greenhouse:gensyn:4579609101": "2026-11-26",
+  "greenhouse:gitlab:8963786002": "2026-11-29",
   "greenhouse:givedirectly:4748456005": "2026-11-02",
   "greenhouse:honor:8950134002": "2026-11-18",
   "greenhouse:intercom:8403398": "2026-11-19",
@@ -6862,6 +6871,7 @@
   "url:https://job-boards.greenhouse.io/freenome/jobs/8842728002": "2026-10-27",
   "url:https://job-boards.greenhouse.io/freenome/jobs/8920182002": "2026-11-05",
   "url:https://job-boards.greenhouse.io/galaxydigitalservices/jobs/6163325004": "2026-11-03",
+  "url:https://job-boards.greenhouse.io/gitlab/jobs/8963786002": "2026-11-29",
   "url:https://job-boards.greenhouse.io/givedirectly/jobs/4748456005": "2026-11-02",
   "url:https://job-boards.greenhouse.io/gradientai/jobs/7826343003": "2026-10-27",
   "url:https://job-boards.greenhouse.io/gusto/jobs/7656216": "2026-10-27",
