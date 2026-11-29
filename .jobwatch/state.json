@@ -1856,14 +1856,6 @@
    "slug": "anaplan",
    "via": "discovered boards"
   },
-  "greenhouse:anthropic": {
-   "ats": "greenhouse",
-   "company": "Anthropic",
-   "example": "Senior Engineer, Bioinformatics",
-   "first_seen": "2026-11-29",
-   "slug": "anthropic",
-   "via": "investor board generalcatalyst"
-  },
   "greenhouse:apartmentiq": {
    "ats": "greenhouse",
    "company": "apartmentiq",
@@ -2590,6 +2582,14 @@
    "example": "Data Scientist, Next Gen Recommendation Systems",
    "first_seen": "2026-10-27",
    "slug": "impact",
+   "via": "discovered boards"
+  },
+  "greenhouse:imvtcorporation": {
+   "ats": "greenhouse",
+   "company": "imvtcorporation",
+   "example": "Associate Director, Biostatistics ",
+   "first_seen": "2026-11-29",
+   "slug": "imvtcorporation",
    "via": "discovered boards"
   },
   "greenhouse:integra": {
@@ -3400,6 +3400,14 @@
    "slug": "tripledotstudios",
    "via": "discovered boards"
   },
+  "greenhouse:truveta": {
+   "ats": "greenhouse",
+   "company": "truveta",
+   "example": "Principal Privacy Biostatistician - Risk Analytics",
+   "first_seen": "2026-11-29",
+   "slug": "truveta",
+   "via": "discovered boards"
+  },
   "greenhouse:tubitv": {
    "ats": "greenhouse",
    "company": "tubitv",
@@ -3462,6 +3470,14 @@
    "example": "Marketing Data Scientist",
    "first_seen": "2026-10-27",
    "slug": "vonage",
+   "via": "discovered boards"
+  },
+  "greenhouse:voyagertechnologiesinc": {
+   "ats": "greenhouse",
+   "company": "voyagertechnologiesinc",
+   "example": "Staff Computational Scientist \u2013 Accelerated Differentiable Multiphysics",
+   "first_seen": "2026-11-29",
+   "slug": "voyagertechnologiesinc",
    "via": "discovered boards"
   },
   "greenhouse:wallapop": {
@@ -6681,10 +6697,12 @@
   "greenhouse:gitlab:8963786002": "2026-11-29",
   "greenhouse:givedirectly:4748456005": "2026-11-02",
   "greenhouse:honor:8950134002": "2026-11-18",
+  "greenhouse:imvtcorporation:6239162004": "2026-11-29",
   "greenhouse:intercom:8403398": "2026-11-19",
   "greenhouse:intrinsicrobotics:6268573004": "2026-11-24",
   "greenhouse:jumio:4664041005": "2026-10-27",
   "greenhouse:kairospower:6163824004": "2026-10-27",
+  "greenhouse:kardfinancialinc:4687061005": "2026-11-29",
   "greenhouse:moniepoint:4736488101": "2026-11-02",
   "greenhouse:moniepoint:4737173101": "2026-11-02",
   "greenhouse:moniepoint:4921127101": "2026-11-02",
@@ -6692,6 +6710,8 @@
   "greenhouse:moniepoint:4941104101": "2026-11-02",
   "greenhouse:moniepoint:4941105101": "2026-11-02",
   "greenhouse:opensesame:8313424": "2026-11-03",
+  "greenhouse:oportun:4755809005": "2026-11-29",
+  "greenhouse:oportun:4755929005": "2026-11-29",
   "greenhouse:oura:4464871009": "2026-11-02",
   "greenhouse:pfm:6184746004": "2026-10-27",
   "greenhouse:pfm:6218075004": "2026-10-27",
@@ -6701,6 +6721,10 @@
   "greenhouse:precisionmedicinegroup:6190088004": "2026-11-02",
   "greenhouse:precisionmedicinegroup:6231840004": "2026-10-27",
   "greenhouse:precisionmedicinegroup:6254007004": "2026-11-10",
+  "greenhouse:quintoandar:4023482009": "2026-11-29",
+  "greenhouse:quintoandar:4023483009": "2026-11-29",
+  "greenhouse:quintoandar:4023516009": "2026-11-29",
+  "greenhouse:quintoandar:4023517009": "2026-11-29",
   "greenhouse:similarweb:7959679": "2026-11-18",
   "greenhouse:swayable:5053179007": "2026-11-03",
   "greenhouse:swayable:5056112007": "2026-11-03",
@@ -6875,9 +6899,11 @@
   "url:https://job-boards.greenhouse.io/givedirectly/jobs/4748456005": "2026-11-02",
   "url:https://job-boards.greenhouse.io/gradientai/jobs/7826343003": "2026-10-27",
   "url:https://job-boards.greenhouse.io/gusto/jobs/7656216": "2026-10-27",
+  "url:https://job-boards.greenhouse.io/imvtcorporation/jobs/6239162004": "2026-11-29",
   "url:https://job-boards.greenhouse.io/intercom/jobs/8403398": "2026-11-19",
   "url:https://job-boards.greenhouse.io/jumio/jobs/4664041005": "2026-10-27",
   "url:https://job-boards.greenhouse.io/kairospower/jobs/6163824004": "2026-10-27",
+  "url:https://job-boards.greenhouse.io/kardfinancialinc/jobs/4687061005": "2026-11-29",
   "url:https://job-boards.greenhouse.io/monzo/jobs/6180814": "2026-10-27",
   "url:https://job-boards.greenhouse.io/monzo/jobs/6369658": "2026-10-27",
   "url:https://job-boards.greenhouse.io/monzo/jobs/8041029": "2026-10-27",
@@ -6893,6 +6919,8 @@
   "url:https://job-boards.greenhouse.io/muonspace/jobs/5256146007": "2026-10-27",
   "url:https://job-boards.greenhouse.io/netlify/jobs/8859322002": "2026-10-27",
   "url:https://job-boards.greenhouse.io/nift/jobs/5176532007": "2026-10-27",
+  "url:https://job-boards.greenhouse.io/oportun/jobs/4755809005": "2026-11-29",
+  "url:https://job-boards.greenhouse.io/oportun/jobs/4755929005": "2026-11-29",
   "url:https://job-boards.greenhouse.io/oura/jobs/4419167009": "2026-10-27",
   "url:https://job-boards.greenhouse.io/oura/jobs/4464871009": "2026-11-02",
   "url:https://job-boards.greenhouse.io/pfm/jobs/6184746004": "2026-10-27",
@@ -6904,6 +6932,10 @@
   "url:https://job-boards.greenhouse.io/precisionmedicinegroup/jobs/6190088004": "2026-11-02",
   "url:https://job-boards.greenhouse.io/precisionmedicinegroup/jobs/6231840004": "2026-10-27",
   "url:https://job-boards.greenhouse.io/precisionmedicinegroup/jobs/6254007004": "2026-11-10",
+  "url:https://job-boards.greenhouse.io/quintoandar/jobs/4023482009": "2026-11-29",
+  "url:https://job-boards.greenhouse.io/quintoandar/jobs/4023483009": "2026-11-29",
+  "url:https://job-boards.greenhouse.io/quintoandar/jobs/4023516009": "2026-11-29",
+  "url:https://job-boards.greenhouse.io/quintoandar/jobs/4023517009": "2026-11-29",
   "url:https://job-boards.greenhouse.io/robotsandpencils/jobs/5457403008": "2026-10-27",
   "url:https://job-boards.greenhouse.io/similarweb/jobs/7959679": "2026-11-18",
   "url:https://job-boards.greenhouse.io/swayable/jobs/5053179007": "2026-11-03",
