@@ -1,4 +1,861 @@
 {
+ "board_names": {
+  "ashby:Fundamental": "Fundamental",
+  "ashby:G2": "G2",
+  "ashby:LatchBio": "LatchBio",
+  "ashby:anyone-ai": "Anyone AI",
+  "ashby:astera": "Astera Institute",
+  "ashby:bayesianhealth": "Bayesian Health, Inc.",
+  "ashby:dave": "Dave",
+  "ashby:hims-and-hers": "Hims & Hers"
+ },
+ "forms": {
+  "ashby:Absci:753cbb4f-f019-459b-b06e-659e30094d86": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:Absci:e976ca86-4a93-449f-8f9c-882679988473": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:Deepgram:ba60a541-fdf7-44bf-a6bb-0e821f15af54": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:Fundamental:cc862e89-7d13-4a6d-b15d-21703e44b7dd": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:Fuse:7f0dec30-a531-4b55-aa06-0927359eb80d": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:Genesis Therapeutics:b239a6b5-40f2-41fd-93e6-3b7ca2c7eac7": {
+   "choices": [
+    "San Mateo, CA",
+    "San Deigo, CA",
+    "New York, NY",
+    "Remote"
+   ],
+   "date": "2026-11-30"
+  },
+  "ashby:Genesis Therapeutics:c1c47745-4e5c-4e0e-9d71-16d7ea28895a": {
+   "choices": [
+    "San Mateo, CA",
+    "San Deigo, CA",
+    "New York, NY",
+    "Remote"
+   ],
+   "date": "2026-11-30"
+  },
+  "ashby:Iambic Therapeutics:1232cf39-832c-494f-99b9-1b4ee7266a42": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:Iambic Therapeutics:50be2fab-54c1-4310-8cec-3fe6123b8a8f": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:Iambic Therapeutics:6236b729-9139-4971-8a31-3f5a9add1ed4": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:Iambic Therapeutics:e418c9bf-4fe6-4484-92ad-e9a320557815": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:Jerry.ai:263b19da-29af-4d85-a1b5-e2b5d08a32ac": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:Jerry.ai:a8b9ff6d-5b8f-4f47-aef2-3e918ac3eef6": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:LatchBio:08d47716-b878-4364-ba31-79ec681ec14c": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:1714598f-f274-4457-be04-861ba7cde7e4": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:24a3f538-53d1-4bdf-a68b-325a913cd6a0": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:24ae1dd7-e025-4e73-89c1-8c9dd1cc613c": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:768cd3d5-6db0-46df-a823-ac6b1c35f311": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:b206806e-d7a3-4df5-8cb5-8e23d3ae5f06": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:b45317b9-f95f-4c2d-bfea-8a88a3307ceb": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:b60fddff-1079-487e-808f-accdff3522f6": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:b7a5fe69-ee66-4748-bf35-06a85438434e": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:c5acb583-8dc6-4010-9b08-23e8f14b24fd": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:d0a50576-fab7-488c-8250-f533a5c37bc6": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:d4a8c4d4-e118-4dc7-a134-0180936e4148": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:d8c04604-21db-4715-a476-14d9fb581e0f": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:ed615702-246d-4738-aa0c-36fc8e3375d1": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:f039ccf2-9865-49aa-be69-f8ad33993e4e": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:f1ee974f-e6ab-4b75-a07b-b2af0d9d7e7e": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:LatchBio:f2f4defb-20e8-4d02-a30e-d7ab94b3ae22": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:Nomic Bio:2de875f4-2d28-4284-94a3-db071b8431be": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:Owkin:f588cde0-efa9-4dc1-9501-a24525110450": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:Proxima:2443af21-e439-4ec7-910e-0a5872e1749a": {
+   "choices": [
+    "NYC",
+    "BOS",
+    "Zurich",
+    "US Remote",
+    "EU Remote"
+   ],
+   "date": "2026-11-30"
+  },
+  "ashby:Proxima:b6e64420-4055-42c7-8a87-b9648a906203": {
+   "choices": [
+    "NYC",
+    "BOS",
+    "Zurich",
+    "US Remote",
+    "EU Remote"
+   ],
+   "date": "2026-11-30"
+  },
+  "ashby:Ramp:e577622f-6657-4e53-8941-b3a774b04448": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:Seqera:293aac10-51c3-4af1-9eff-7dcc07e3f7f9": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:allium:6ad02951-721e-48a6-8a95-95a9139393a9": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:amplify:7b859cc1-1354-43c5-bbd4-0571e85f7c51": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:amplify:bb45b7f6-dd7e-40e5-84e6-52e21650a7b8": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:anyone-ai:dfd75852-6e4f-43ac-bbac-9e1e5395951d": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:astera:387a65a4-5b77-49df-b6ca-58c07d01f925": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:astera:968b4dbf-4944-402c-8233-343410a73c86": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:audiohook:ed72a92a-6706-4374-bef7-df8b878cd879": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:bayesianhealth:ee2afa4f-e73a-4462-ba25-952ecd06ce7a": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:bravehealth:0736b1c3-7d1d-481c-966c-e3133bc64852": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:bravehealth:2978b997-ddd7-4c2f-9ad8-c606993ffca1": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:bravehealth:306da465-0d22-49af-8c67-0a7a240b0c1c": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:bravehealth:5dceced7-cc6e-4c9f-b505-b6325f3eeedd": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:clickhouse:558c0c16-5fde-407a-966b-7a2255d3531b": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:dandy:a2c25144-1357-47ac-9b27-07c50e42134e": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:dandy:ab4d88b1-4a75-424a-bfa5-2b5cc7cb47de": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:datafold:5d341aa7-6bc2-4ba2-99d0-10eac34f0335": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:dave:c85a73ba-ed1c-4def-9aed-161ba7779c6b": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:deeter-analytics:a93aae94-6025-4977-a5c0-657874c6a230": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:docplanner:7b4577e9-a005-4a0a-bd2d-8213042380b2": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:docplanner:9031585a-7b58-4d06-8d4d-6bf6522a5dda": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:edited:0c669cd9-57fb-4021-bb86-628b04ab4da7": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:faculty:92c892cd-1f6c-443d-9cd8-e4902f9b7fb6": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:faculty:d15d6073-1925-46eb-9464-8b22cd8de6a6": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:fizz:dcd32312-ec3e-4eaa-b436-ae9724329a3a": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:genpeach:b4061342-7902-4cb3-9e66-2430b36b3843": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:hawk:19be8dc7-5b39-45e7-b0d0-9b2d9154ef9f": {
+   "choices": [
+    "Berlin",
+    "London",
+    "Munich",
+    "New York",
+    "Singapore"
+   ],
+   "date": "2026-11-30"
+  },
+  "ashby:headway:6c392811-80da-44cb-a54e-630914cdb6da": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:hims-and-hers:b005509f-d49c-45e9-83ea-010112c862a4": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:horizon3ai:818f854b-f212-4817-8227-3b9e654d39a2": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:immersivelabs:0f0748dc-78b0-4499-9797-3676570d9d5a": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:jobber:8f77d17e-203e-46c1-b06a-42b7005b94d2": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:jobs-valence:24f5c906-2f9d-48c9-9802-c6078c3399f6": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:julius:6c6bd21d-b784-4d3a-964f-090c6289bb12": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:julius:8e228c39-4a79-4202-bdbf-dddb703693cc": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:keyrock:2665c2ed-9131-46d9-9a05-564e7a719d33": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:keyrock:4cae20e0-f315-4ccb-aa8e-df0e87969313": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:lendable:a0ed2d2c-1c24-4d53-8ab4-af7e7ac06e20": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:lendable:a2214edc-39e3-4c70-8a09-875bb991062f": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:lendable:eabb1e2a-86c3-48e6-836c-af967e0e71d2": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:lunar-solar-group:23b3cfee-a3c2-4193-bd83-55044b6a6283": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:melotech:35bdfd24-a05f-4c2d-8c55-79d7b394499f": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:mistral.ai:bc659575-b7c2-406c-825b-fdd58c503594": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:mistral.ai:d040f4c6-ed98-4370-b6e9-460c359a5e2a": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:mudflap:d9f674f7-a443-4211-adb8-31a689972086": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:nash:472354ab-cc88-4716-8663-896da3f1e5b0": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:oath:eb067b9b-df79-4888-8b49-eac13b2e3905": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:observable-space:ee4060b8-7eeb-442a-9025-376d2ba10adb": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:oneapp:84beb108-c04b-42d3-a9ae-9a91210201b7": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:opusclip:1966160d-8b4a-40f8-96c5-39a6d81122c2": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:oscilar:a83cfe5b-5a34-4aa7-9e4d-52ca6428efc6": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:pika:82835e51-284c-47af-b254-088fff23acd5": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:pika:d3993c91-4dd5-4868-8108-4e9b78133e7b": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:plaid:dab31ae8-1e25-4b63-8008-d6930ff72369": {
+   "choices": [
+    "San Francisco HQ",
+    "New York City Office",
+    "Seattle Office",
+    "Raleigh Office",
+    "Washington DC Office",
+    "Remote US",
+    "Remote Canada",
+    "London Office",
+    "Amsterdam Office"
+   ],
+   "date": "2026-11-30"
+  },
+  "ashby:pluralis-research:c8f78978-a693-4863-bcc0-66af5c3fd0be": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:protege:5d3ddab9-5a02-4343-bfcb-d263a7793c88": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:radai:4d53316c-6138-459b-8b51-6800ae5b336d": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:radai:f7510994-9d2f-41ab-bd9f-43e30c37e409": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:rain:d801cb1d-0500-487f-8732-39a4afe3c741": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:render:8685ba32-883a-42e5-b98b-f3c51a77bceb": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:sandboxaq:2ecf82f8-6bab-48d5-b34a-e1c745b7fc60": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:sandboxaq:59a69991-85ad-4d4e-ad05-0b53edc6956b": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:sandboxaq:8579117b-a05a-4b64-9595-58fb5e83c685": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:sandboxaq:f6d8bdb1-75e5-4abe-94ea-285a7c2aa359": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:sardine:44cf5225-547a-4584-a271-c0c6ddc7b0b6": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:sardine:e6764411-1740-4ce1-8a9a-79ad459082ea": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:sentilink:02b02b78-52e9-4a13-b1b0-557b827fc10d": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:sentilink:15353e34-d132-49d7-a8c9-c5e8adb783f4": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:sentilink:1fd15aab-3dcf-4f82-9c70-76c27cc9422d": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:sentilink:9b4ac2f2-7b03-4fc9-bea3-7d6933deb6e0": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:socket:7b97ecb2-2fc6-4895-b8d9-7ce4174322e2": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:socure:188b635a-5534-4e1b-bdaf-1e6dfea86aad": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:socure:37ee4c0c-2b5b-4fc0-a485-f921c40a7861": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:socure:5337e747-bc84-4c2d-8f5e-042cf64bc80e": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:socure:e0da1919-2b9d-4b07-820b-4daa0f8f3309": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:solace:9dc2497a-d836-4331-9040-3d9108be8563": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:super.com:5251792e-093d-42c6-ae9e-08c656e90807": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:talkiatry:0e6880af-3bd1-430f-a0d1-9ee1e4ba0751": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:teamworks:04a58306-fe35-40eb-a59d-cac677c5f23e": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:teamworks:13cc2066-5dfe-45ec-8064-3d7a20d9fc06": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:terac:1162a448-c172-4e96-b7b3-d6eb2a8f4be3": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:thumbtack:0b760f61-107f-4464-9913-30752fde85a9": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:thumbtack:41a2b5a1-eff3-4a32-9e5f-e51f7e7856e8": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:thumbtack:5c82c34a-9cbc-4073-99fc-bacfc2ef8853": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:thumbtack:b9c0ff3d-e1a5-43f7-975d-b8e4495fb17b": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:tiny-health:038e2914-8717-45f3-b4d5-31025a045964": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:tiny-health:237a977c-dfdb-40ef-abf1-7720b887e328": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:tiny-health:b30605d4-712b-42eb-9e09-ee2aa0670ccd": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "ashby:trm-labs:23df8728-7b04-4340-a767-07e8ce3c23dc": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:trm-labs:5386b88b-a98b-4db5-944a-73d8ccb1b241": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:trm-labs:db8831de-af2d-4c74-a6d7-2652984e176f": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:wayflyer:39556af7-07f0-40ac-9d1b-ca141beace27": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "ashby:yotta:09821a51-fbe6-42a7-a566-0d2b5d40fae3": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:9thwayinsignia:5468290008": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:Freenome:8627491002": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:Freenome:8658763002": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:Freenome:8658848002": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:Freenome:8752452002": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:Freenome:8842728002": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:Freenome:8920182002": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:Parse Biosciences:8034199003": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:Recursion:7540026": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:Valo Health:8443273002": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:Valo Health:8550220002": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:acluinternships:8919540002": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:acluinternships:8919915002": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:aevexaerospace:5460538008": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:affirm:8039471003": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:alfredbeneschco:5240276007": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:allego:4516796009": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:axle:5274568007": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:axle:5274573007": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:axle:5294604007": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:billiontoone:4758147005": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:braveheartbio:4512662009": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:bridgebio:5136136007": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:bridgebio:5145806007": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:cadencehealth:4726161006": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:coinbase:8175441": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:coinbase:8175471": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:coinbase:8175517": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:coinbase:8221238": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:faire:8870975002": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:imvtcorporation:6239162004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:natera:6128396004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:natera:6187349004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:natera:6219612004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:natera:6229298004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:natera:6230402004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:natera:6233380004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:natera:6239427004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:natera:6250688004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:natera:6256153004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:natera:6256156004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:natera:6268558004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:newsbreak:4711146006": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:pfm:6231846004": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:precisionmedicinegroup:6234846004": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse:prokidney:5203099007": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:summittherapeutics:4183442009": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:twistbioscience:8282217": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:veracyte:5283519007": {
+   "choices": [
+    "San Diego",
+    "South San Francisco",
+    "Austin",
+    "Remote"
+   ],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse:voyagertechnologiesinc:4519119009": {
+   "choices": [],
+   "date": "2026-11-30",
+   "last": "2026-11-30"
+  },
+  "greenhouse_eu:appflame:4945421101": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse_eu:appflame:5004918101": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse_eu:appflame:5040984101": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse_eu:boosta:5047515101": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse_eu:constructortech:4539757101": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse_eu:deepfinresearch:4737473101": {
+   "choices": [],
+   "date": "2026-11-30"
+  },
+  "greenhouse_eu:gensyn:4579609101": {
+   "choices": [],
+   "date": "2026-11-30"
+  }
+ },
  "learned": {
   "ashby:10xteam": {
    "ats": "ashby",
@@ -1856,14 +2713,6 @@
    "slug": "anaplan",
    "via": "discovered boards"
   },
-  "greenhouse:anthropic": {
-   "ats": "greenhouse",
-   "company": "Anthropic",
-   "example": "Senior Engineer, Bioinformatics",
-   "first_seen": "2026-11-30",
-   "slug": "anthropic",
-   "via": "investor board generalcatalyst"
-  },
   "greenhouse:apartmentiq": {
    "ats": "greenhouse",
    "company": "apartmentiq",
@@ -3600,6 +4449,14 @@
    "slug": "zocdoc",
    "via": "discovered boards"
   },
+  "greenhouse_eu:clinchoice": {
+   "ats": "greenhouse_eu",
+   "company": "clinchoice",
+   "example": "Associate Director, Biostatistics Consultant \u2013 Oncology - (Remote in UK- Outside IR35)",
+   "first_seen": "2026-11-30",
+   "slug": "clinchoice",
+   "via": "discovered boards"
+  },
   "lever:airalo": {
    "ats": "lever",
    "company": "airalo",
@@ -4281,6 +5138,7 @@
    "via": "discovered boards"
   }
  },
+ "readings": {},
  "resolved": {
   "10x Genomics": {
    "ats": "workable",
@@ -6112,6 +6970,10 @@
    ],
    "slug": "shift"
   },
+  "Shiru": {
+   "ats": null,
+   "checked": "2026-11-30"
+  },
   "Sigma Genetics": {
    "ats": null,
    "checked": "2026-11-24"
@@ -6444,6 +7306,15 @@
     "Web Design and Marketing Partners "
    ],
    "slug": "b12"
+  },
+  "bit.bio": {
+   "ats": "greenhouse",
+   "checked": "2026-11-30",
+   "confident": false,
+   "exact": true,
+   "n_jobs": 0,
+   "sample": [],
+   "slug": "bitbio"
   },
   "inSoma Bio": {
    "ats": null,
