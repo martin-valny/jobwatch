@@ -2304,3 +2304,13 @@ def test_run_reads_phenom_details_for_matching_new_roles(tmp_path: Path):
     report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 24))
     assert "Computational Biologist" in report and "Merck KGaA" in report and "Europe" in report
     assert [u for u in gets if "/job/" in u] == ["https://careers.example.com/global/en/job/94139"]
+
+
+def test_paced_systems_match_between_the_code_and_companies_toml():
+    # GitHub's runners are throttled sooner than a home connection: on 2026-11-30 Workable stopped after 64 boards at
+    # 1.25 s and Personio .com at its first request. Workable is slowed down and Personio gets paced lanes too.
+    cfg = tomllib.loads((Path(__file__).parent.parent / "companies.toml").read_text())["discovery"]
+    assert jw.DISCOVERY_INTERVAL == {"workable": 2.5, "recruitee": 1.25, "personio": 1.0, "personio_com": 1.0}
+    assert jw.DISCOVERY_BUDGET["workable"] == 1200
+    assert {a: float(v) for a, v in cfg["interval"].items()} == jw.DISCOVERY_INTERVAL
+    assert cfg["budget"] == jw.DISCOVERY_BUDGET

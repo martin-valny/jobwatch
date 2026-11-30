@@ -22,8 +22,9 @@ So both systems are read on their own paced thread, and a run reads as many boar
 
 | System | `interval` (seconds between requests) | `per_run` (discovered boards per run) | Full rotation |
 |---|---|---|---|
-| Workable | 1.25 | 2,400 | about 2 days |
+| Workable | 2.5 (was 1.25; see below) | 1,200 (was 2,400) | about 5 runs |
 | Recruitee | 1.25 | 1,100 | every run |
+| Personio, Personio .com | 1.0 (added; see below) | no limit | every run |
 | Greenhouse | none | 600 | about 3 runs |
 | Greenhouse EU | none | 250 | about 2 runs |
 
@@ -37,7 +38,19 @@ after about 1,270 to 1,760 boards (named, learned and discovered together). EU-h
 were read last, so none of the 483 was reached. Greenhouse and Greenhouse EU therefore have budgets too (600 and
 250, no pacing); with about 270 named and learned Greenhouse boards that keeps a run near 1,120 requests.
 
-A run with nothing throttled takes 50 to 55 minutes, almost all of it the Workable lane (2,400 boards at 1.25 s).
+A run with nothing throttled takes 50 to 55 minutes, almost all of it the Workable lane (now 1,200 boards at 2.5 s).
+
+## Throttling from GitHub's runners, 2026-11-30
+
+The first run on GitHub Actions with these settings took 26 minutes and was throttled much sooner than the runs on
+a home connection: Workable answered 429 after 64 of its 2,400 boards (about 80 seconds at 1.25 s), Personio after
+873 of 1,440, and Personio .com at its first request. Greenhouse, Recruitee and the rest read their whole budget.
+At 64 boards a run, a full Workable rotation would take about 84 runs.
+
+Runner addresses are shared and seem to be treated more strictly, so a slower pace may not be enough. As a trial,
+Workable is now read at 2.5 s (1,200 boards, about 50 minutes) and Personio on its own paced lanes at 1.0 s. If
+Workable still stops within the first few hundred boards, pacing is not the cause, and its discovered boards are
+better read from a home connection now and then.
 
 ## Workday sites checked for companies_pharma.toml, 2026-11-23
 
