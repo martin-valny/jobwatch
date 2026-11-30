@@ -1856,6 +1856,14 @@
    "slug": "anaplan",
    "via": "discovered boards"
   },
+  "greenhouse:anthropic": {
+   "ats": "greenhouse",
+   "company": "Anthropic",
+   "example": "Senior Engineer, Bioinformatics",
+   "first_seen": "2026-11-30",
+   "slug": "anthropic",
+   "via": "investor board generalcatalyst"
+  },
   "greenhouse:apartmentiq": {
    "ats": "greenhouse",
    "company": "apartmentiq",
@@ -6103,17 +6111,6 @@
     "Client Onboarding Specialist"
    ],
    "slug": "shift"
-  },
-  "Shiru": {
-   "ats": "lever",
-   "checked": "2026-10-27",
-   "confident": true,
-   "exact": true,
-   "n_jobs": 1,
-   "sample": [
-    "Don't see a position that fits? Tell us more."
-   ],
-   "slug": "shiru"
   },
   "Sigma Genetics": {
    "ats": null,
