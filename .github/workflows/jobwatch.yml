@@ -3,7 +3,6 @@ name: jobwatch
 on:
   schedule:
     - cron: "17 4 * * *"   # 04:17 UTC = 05:17 CET / 06:17 CEST (off the busy top-of-hour slot)
-    - cron: "17 16 * * *"  # 16:17 UTC = 17:17 CET / 18:17 CEST
   workflow_dispatch:       # "Run workflow" button for manual runs
 
 permissions:
@@ -28,26 +27,34 @@ jobs:
         run: python jobwatch.py import-yc --if-older-than 30
         continue-on-error: true
 
+      - name: Install the model client (optional)
+        run: pip install "anthropic>=2,<3"
+        continue-on-error: true   # without it the run sorts by rules alone
+
       - name: Run jobwatch
         id: run
-        run: python jobwatch.py run --out report.md
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # unset secret = empty = rules alone
+        run: python jobwatch.py run --out report.md --digest digest.md --public-digest public.md
 
       - name: Open an issue with new roles
         if: steps.run.outputs.new_count != '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          head -c 60000 report.md > body.md
           gh issue create \
             --title "jobwatch: ${{ steps.run.outputs.new_count }} new roles ($(date +%F))" \
-            --body-file body.md
+            --body-file digest.md
 
-      - name: Upload full report
+      - name: Upload the report and the digests
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: jobwatch-report
-          path: report.md
+          path: |
+            report.md
+            digest.md
+            public.md
           if-no-files-found: ignore
           retention-days: 30
 

@@ -1,5 +1,19 @@
 # jobwatch config. Title patterns are Python regexes, matched case-insensitively.
 
+# Where you live. Roles that name this country, or are open Europe-wide or worldwide, go to the top group.
+# `places` are lower-case words that mean "here": the country and its main cities, matched as whole words.
+[home]
+country = "Czechia"
+places = ["czechia", "czech republic", "prague", "praha", "brno", "ostrava"]
+
+# What you are looking for. Used only to order roles inside each group (best fit first) and to explain why.
+# `want` and `avoid` are regular expressions matched case-insensitively; `levels` are the seniority levels you
+# would take: intern, junior, mid, senior, staff_principal, manager.
+[profile]
+want = ["single[- ]cell", "scrna", "computational biolog", "bioinformatic", "machine learning", "foundation model"]
+avoid = ["sales", "account executive", "wet[- ]lab"]
+levels = ["mid", "senior", "staff_principal"]
+
 [filters]
 include_titles = [
   "computational biolog",
@@ -42,19 +56,41 @@ bio_hints = [
   "healthcare", "patient", "medic(al|ine)", "neuroscien",
 ]
 
-# Which verdicts to report:
-#   europe-remote   remote + a Europe signal in location or description
-#   remote-unclear  remote, no region stated (ask the recruiter)
-#   europe-onsite   European office, not flagged remote
-#   flag-only       only Ashby's isRemote flag says remote, and the location is an office (hidden by default:
-#                   that flag also comes with hybrid and office roles)
-#   us-remote       remote but US-only wording
-verdicts = ["europe-remote", "remote-unclear"]
+# Remote roles are sorted by where the work may be done, and every group is reported, in this order:
+#   europe-remote     Europe-wide, EMEA, worldwide, or the [home] country named
+#   remote-unclear    no region stated (ask the recruiter)
+#   europe-partial    three or more European countries listed, the [home] country not among them
+#   country-remote    limited to one or two other European countries, e.g. "Remote, Germany" (the country is shown)
+#   us-remote         US or Canada, or US-only wording
+#   elsewhere-remote  another named region, e.g. "Remote - India"
+#   office-required   listed as remote, but the model read the posting as needing an office
+# Not reported unless added: europe-onsite (European office, not flagged remote) and flag-only (only Ashby's
+# isRemote flag says remote and the location is an office; that flag also comes with hybrid and office roles).
+verdicts = ["europe-remote", "remote-unclear", "europe-partial", "country-remote", "us-remote", "elsewhere-remote",
+            "office-required"]
+# Only new roles in these groups open an issue (and so an email). New roles in the other groups are listed too,
+# and stay "new" until the next issue goes out, so nothing passes unseen.
+notify = ["europe-remote", "remote-unclear", "europe-partial"]
+
+# Application forms: some companies say where a role may be done only on the form ("Preferred Location: ... EU
+# Remote"). For matching roles the rules could not place in Europe, jobwatch looks once at the form's location
+# question (Ashby and Greenhouse only) and counts its choices as extra location entries.
+[forms]
+enabled = true
+max_fetches = 300
+
+# Model reading: a small Claude model reads each new, title-matched remote role once, says where the work may be
+# done (naming the places) and quotes the sentence it relied on; the role is then placed by those places. Needs ANTHROPIC_API_KEY (and `pip install
+# anthropic`); without it the rules above decide alone. max_reads limits the calls per run; roles over the
+# limit keep their rule-based sorting.
+[model]
+enabled = true
+max_reads = 200
 
 # Student, internship and junior roles that fit a profile (biology BSc, bench-science experience, now an MSc
 # in economic data analysis), reported in their own section. Regexes are case-insensitive. A role needs a
 # student- or junior-type title (and none of `exclude`), a profile topic in the title or a bio connection
-# (see bio_hints above), remote work that is open across Europe (see region_ok), and a posting in an accepted
+# (see bio_hints above), remote work that is open across Europe, and a posting in an accepted
 # language. On-site roles count only when the location matches `local`. These roles are left out of the other
 # sections. At most `max` new ones per run.
 [students]
@@ -71,9 +107,8 @@ topics = [
   "clinical", "health", "epidemiolog", "heor", "market access", "r&d", "modell?ing", "python", "\\bsql\\b",
 ]
 verdicts = ["europe-remote", "remote-unclear"]
-# Remote roles must name one of these (in the location or the description's remote wording); a role limited
-# to "Remote, Germany" or a list of other countries is dropped.
-region_ok = "europe|european|\\beu\\b|emea|\\bcet\\b|\\bcest\\b|czech|prague|praha|worldwide|anywhere|global"
+# Remote student roles must be open Europe-wide or name Czechia; a role limited to "Remote, Germany" or a
+# list of other countries is dropped.
 # Postings that tie the job to Germany whatever the location says.
 exclude_text = ["germany[- ]based", "based in germany", "located in germany", "resident (in|of) germany"]
 local = "prague|praha"
@@ -85,6 +120,7 @@ max = 50
 
 [settings]
 max_workers = 16   # parallel requests when checking boards
+max_detect = 25    # companies whose job board is looked for per run (new ones first); the rest wait
 
 # Boards found by `python jobwatch.py discover` (Common Crawl). Thousands of
 # companies, mostly general tech; the title filter keeps only relevant roles.
@@ -92,11 +128,36 @@ max_workers = 16   # parallel requests when checking boards
 enabled = true
 file = ".jobwatch/discovered.json"
 
+# Workable and Recruitee stop answering after a few hundred quick requests, so their discovered boards are read
+# one at a time, `interval` seconds apart, at most `budget` boards per run, on a rotation (see
+# docs/coverage-notes.md for the measurement). Systems not listed are read without a limit.
+[discovery.budget]
+workable = 2400
+recruitee = 1100
+greenhouse = 600
+greenhouse_eu = 250
+
+[discovery.interval]
+workable = 1.25
+recruitee = 1.25
+
+
+# Workday career sites (companies_pharma.toml) have no list of all roles, only a search: each is searched for these
+# keywords (default: the [vc_boards] keywords), and the detail page is read for new roles whose title matches, at
+# most max_details per run.
+[workday]
+max_details = 60
+
+# A version of the digest with nothing personal in it, written to the file given by --public-digest.
+# It is only written, never posted anywhere: publishing it is a separate decision.
+[public_digest]
+title = "Remote AI-bio roles open to Europe"
+groups = ["europe-remote", "europe-partial"]
 
 # Extra company lists, loaded alongside the companies below (entries here win on
 # duplicates). companies_yc.toml is regenerated monthly by `import-yc`.
 [sources]
-company_files = ["companies_yc.toml"]
+company_files = ["companies_yc.toml", "companies_pharma.toml"]
 
 # Investor portfolio job boards (Getro). Each is searched with these keywords
 # every run; matching roles are reported, and their companies are learned and

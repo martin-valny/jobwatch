@@ -56,12 +56,11 @@ def test_lever_epoch_and_remote_flag():
 def test_verdicts():
     v = {**by_id(jw.parse_ashby("P", ASHBY, "ashby", "p")), **by_id(jw.parse_greenhouse("X", GREENHOUSE, "greenhouse", "x")),
          **by_id(jw.parse_lever("Y", LEVER, "lever", "y"))}
-    assert v["a1"].verdict == "europe-remote"      # Zurich + Remote (the Proxima case)
+    assert v["a1"].verdict == "remote-unclear"     # Zurich + Boston + bare "Remote" (the Proxima case): region not stated
     assert v["11"].verdict == "us-remote"          # US work-authorization wording
     assert v["12"].verdict == "europe-remote"      # Europe in description
     assert v["l1"].verdict == "remote-unclear"     # remote, no region
     assert v["l2"].verdict == "europe-onsite"
-    assert any("zurich" in r for r in v["a1"].reasons)
 
 
 def test_us_token_in_description_is_not_misread():
@@ -192,15 +191,15 @@ def test_smartrecruiters_pages_and_country_codes():
     assert [j.id for j in jobs] == ["s1", "s2", "s3"]          # 2 pages fetched
     v = by_id(jobs)
     assert jobs[0].url == "https://jobs.smartrecruiters.com/acme/s1"
-    assert v["s1"].verdict == "europe-remote"                 # 'ch' -> Switzerland
-    assert v["s3"].verdict == "europe-remote"
+    assert v["s1"].verdict == "country-remote"                # 'ch' -> Switzerland: one country only
+    assert v["s3"].verdict == "country-remote"
     assert v["s2"].verdict == "other"
 
 
 def test_workable_merges_duplicate_locations():
     jobs = jw.parse_workable("Acme", WORKABLE, "workable", "acme")
     assert len(jobs) == 1 and jobs[0].locations == ["Amsterdam, Netherlands", "Berlin, Germany"]
-    assert jw.classify(jobs[0]).verdict == "europe-remote"
+    assert jw.classify(jobs[0]).verdict == "country-remote"   # remote in the Netherlands or Germany only
 
 
 def test_recruitee():
@@ -214,7 +213,7 @@ def test_personio_xml():
     j = jw.parse_personio("Acme", root, "personio", "acme")[0]
     assert (j.id, j.title, j.url) == ("42", "Computational Biologist (m/f/d)", "https://acme.jobs.personio.de/job/42")
     assert j.locations == ["Munich", "Remote"] and "Remote within Germany" in j.text
-    assert jw.classify(j).verdict == "europe-remote"
+    assert jw.classify(j).verdict == "remote-unclear"         # bare "Remote" next to a European office
 
 
 def test_html_page_for_unknown_subdomain_is_not_a_board():
@@ -768,7 +767,6 @@ EARLY_CAREER = {
     "titles": ["\\bintern(ship)?s?\\b", "\\bjunior\\b", "entry[- ]level", "\\bgraduate\\b"],
     "exclude": ["senior"], "topics": ["data", "analy", "biolog", "research"],
     "verdicts": ["europe-remote", "remote-unclear"],
-    "region_ok": "europe|european|\\beu\\b|emea|czech|prague|praha|worldwide|anywhere|global",
     "exclude_text": ["germany[- ]based", "based in germany"], "local": "prague|praha", "languages": ["en", "es"],
 }
 ENGLISH = "We are a small team and you will work with our analysts on data projects for our customers. "
@@ -892,9 +890,9 @@ def test_ashby_remote_flag_alone_is_not_trusted():
     assert j.verdict == "flag-only" and not j.remote_flag and "office" in " ".join(j.reasons)
     assert ashby_job(isRemote=True, workplaceType="Hybrid").verdict == "europe-onsite"
     assert ashby_job(isRemote=True, workplaceType="OnSite").verdict == "europe-onsite"
-    assert ashby_job(isRemote=True, workplaceType="Remote").verdict == "europe-remote"
-    assert ashby_job(workplaceType="Remote").verdict == "europe-remote"
-    assert ashby_job(isRemote=True, location="London; Remote").verdict == "europe-remote"   # the location says it too
+    assert ashby_job(isRemote=True, workplaceType="Remote").verdict == "country-remote"     # remote, UK only
+    assert ashby_job(workplaceType="Remote").verdict == "country-remote"
+    assert ashby_job(isRemote=True, location="London; Remote").verdict == "remote-unclear"  # the location says it too
     assert ashby_job(isRemote=False).verdict == "europe-onsite"
 
 
@@ -903,7 +901,7 @@ def test_hybrid_location_overrides_remote_wording_in_the_description():
                     "This is a remote role for the right person.")
     assert jw.classify(hybrid).verdict == "europe-onsite"
     both = jw.Job("c", "greenhouse", "2", "Data Scientist", ["Hybrid - Helsinki; Remote, Finland"], None, "u", "")
-    assert jw.classify(both).verdict == "europe-remote"
+    assert jw.classify(both).verdict == "country-remote"
     titled = jw.Job("c", "greenhouse", "3", "Data Scientist (Hybrid)", ["Paris, France"], None, "u", "Work remotely sometimes.")
     assert jw.classify(titled).verdict == "europe-onsite"
 
@@ -926,3 +924,1383 @@ def test_flag_only_roles_are_hidden_but_counted_and_can_be_enabled(tmp_path: Pat
     cfg.write_text(base.format('"europe-remote", "remote-unclear", "flag-only"'))
     report2, n2 = jw.run(cfg, tmp_path / "b.json", None, False, fetch, today=date(2026, 10, 19))
     assert n2 == 2 and "Remote flag only, office location (verify)" in report2 and "hidden" not in report2
+
+
+# --------------------------------------------------------------------------- scope: where the remote work may be done
+
+def scope_of(locations, flag=None, text="", weak=False):
+    j = jw.classify(jw.Job("c", "ashby", "1", "Data Scientist", locations, flag, "u", text, remote_weak=weak))
+    return j.scope, j.verdict
+
+
+def test_scope_single_country_is_not_europe_remote():
+    assert scope_of(["Remote, Germany"]) == ("europe-single", "country-remote")
+    assert scope_of(["Germany"], flag=True) == ("europe-single", "country-remote")
+    assert scope_of(["Berlin, Germany"], flag=True) == ("europe-single", "country-remote")
+    assert scope_of(["Remote, Germany", "Remote, France"]) == ("europe-single", "country-remote")
+
+
+def test_scope_europe_wide_and_czechia():
+    assert scope_of(["Remote, Europe"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote - EMEA"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote - Czechia"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote, Anywhere"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Brno"], flag=True) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote"], text="Work remotely from anywhere in Europe.") == ("europe-wide", "europe-remote")
+
+
+def test_scope_three_or_more_countries_is_partial():
+    assert scope_of(["Remote", "Denmark", "Poland", "United Kingdom", "Netherlands", "France"], flag=True) == \
+        ("europe-multi", "europe-partial")
+    assert scope_of(["Remote, Hungary; Remote, Poland; Remote, Serbia"]) == ("europe-multi", "europe-partial")
+
+
+def test_scope_region_stated_elsewhere_is_not_unclear():
+    assert scope_of(["Remote - India"]) == ("elsewhere", "elsewhere-remote")
+    assert scope_of(["Argentina - Fully Remote"], flag=True) == ("elsewhere", "elsewhere-remote")
+    assert scope_of(["Remote", "Charlotte, North Carolina", "Austin, Texas"], flag=True) == ("us", "us-remote")
+    assert scope_of(["San Francisco, CA", "New York, NY", "Remote"]) == ("us", "us-remote")
+    assert scope_of(["Remote"]) == ("none", "remote-unclear")
+
+
+def test_scope_us_wording_outranks_a_european_place():
+    text = "You must be legally authorized to work in the United States."
+    assert scope_of(["US", "CA", "UK"], flag=True, text=text) == ("us", "us-remote")
+
+
+def test_scope_remote_word_binds_to_its_own_entry():
+    assert scope_of(["Finland", "Remote (US)"]) == ("us", "us-remote")
+    # with an explicit remote flag every entry counts
+    assert scope_of(["Europe", "Israel (remote)"], flag=True) == ("europe-wide", "europe-remote")
+
+
+def test_scope_bare_remote_next_to_a_european_office_stays_unclear():
+    # the Proxima case: remote is offered, the region is not stated
+    assert scope_of(["Zurich ; Boston; New York; Remote"]) == ("none", "remote-unclear")
+
+
+def test_scope_lookalike_place_names():
+    assert scope_of(["Remote - Indianapolis, Indiana"]) == ("us", "us-remote")
+    assert scope_of(["Remote - Athens, GA"]) == ("us", "us-remote")
+    assert scope_of(["Remote - Georgia, US"]) == ("us", "us-remote")
+    assert scope_of(["Remote - Toronto, Canada"]) == ("us", "us-remote")
+    assert scope_of(["Remote - London, UK"]) == ("europe-single", "country-remote")
+    assert jw.split_locations(["Zurich ; Boston| Remote, Germany"]) == ["Zurich", "Boston", "Remote, Germany"]
+
+
+# --------------------------------------------------------------------------- model reading
+
+class FakeMessages:
+    def __init__(self, answer=None, stop="end_turn", error=None):
+        self.answer, self.stop, self.error, self.calls = answer, stop, error, []
+
+    def create(self, **kw):
+        self.calls.append(kw)
+        if self.error:
+            raise self.error
+        block = type("B", (), {"type": "text", "text": json.dumps(self.answer)})()
+        return type("R", (), {"stop_reason": self.stop, "content": [block]})()
+
+
+class FakeClient:
+    def __init__(self, **kw):
+        self.messages = FakeMessages(**kw)
+
+
+POSTING = "We are remote-first. You can work from any EU country through our employer of record."
+YES = {"where_kind": "europe_wide", "countries": [], "basis": "stated", "where": "any EU country",
+       "employment": "employer_of_record", "quote": "You can work from any EU country through our employer of record."}
+
+
+FULL = {**YES, "seniority": "senior", "salary": "EUR 90.000 – 110.000 gross p.a.",
+        "summary": "Builds single-cell analysis pipelines for a drug discovery team.", "skills": ["Python", "scRNA-seq"]}
+
+
+def reading(kind, countries=(), basis="stated", quote="We are remote-first.", where="somewhere"):
+    return {"where_kind": kind, "countries": list(countries), "basis": basis, "where": where,
+            "employment": "unstated", "quote": quote}
+
+
+def read_job(locations=("Remote",), text=POSTING, flag=None):
+    return jw.classify(jw.Job("Acme", "ashby", "1", "Bioinformatician", list(locations), flag, "u", text))
+
+
+def test_ask_model_sends_the_posting_and_returns_the_answer():
+    client = FakeClient(answer=FULL)
+    assert jw.ask_model(read_job(), client) == FULL
+    call = client.messages.calls[0]
+    assert call["model"] == "claude-haiku-5-5"
+    assert call["output_config"]["format"]["type"] == "json_schema"
+    assert "temperature" not in call and "thinking" not in call
+    assert POSTING in call["messages"][0]["content"] and "Bioinformatician" in call["messages"][0]["content"]
+
+
+def test_ask_model_marks_a_cut_posting_and_survives_failures():
+    client = FakeClient(answer=FULL)
+    jw.ask_model(read_job(text="x" * 20000), client)
+    sent = client.messages.calls[0]["messages"][0]["content"]
+    assert "x" * 12000 in sent and "x" * 12001 not in sent and "cut at 12,000 characters" in sent
+    assert jw.ask_model(read_job(), FakeClient(answer=FULL, stop="refusal")) is None
+    assert jw.ask_model(read_job(), FakeClient(answer=FULL, stop="max_tokens")) is None
+    assert jw.ask_model(read_job(), FakeClient(error=RuntimeError("network down"))) is None
+    assert jw.ask_model(read_job(text=""), FakeClient(answer=FULL)) is None      # nothing to read
+
+
+def test_quote_must_appear_in_the_posting():
+    j = read_job()
+    assert jw.quote_found("you can work  from any EU country", j)               # case and spacing
+    assert jw.quote_found("We are remote‑first.", j)                         # typographic hyphen
+    assert not jw.quote_found("Open to candidates in Czechia.", j)
+    assert not jw.quote_found("", j)
+
+
+def test_reading_places_a_role_by_where_it_may_be_done():
+    def after(locations, answer, flag=None):
+        j = jw.apply_reading(read_job(locations, flag=flag), answer)
+        return j.verdict, bool(j.verify)
+    # the model names the places; the same place tables as the rules sort them
+    assert after(["Remote"], YES) == ("europe-remote", False)
+    assert after(["Remote"], reading("worldwide")) == ("europe-remote", False)
+    assert after(["Remote"], reading("listed_countries", ["Americas", "EMEA"])) == ("europe-remote", False)
+    assert after(["Remote"], reading("listed_countries", ["Cyprus", "Czech Republic"])) == ("europe-remote", False)
+    assert after(["Remote"], reading("listed_countries", ["UK", "Spain", "Germany"])) == ("europe-partial", False)
+    assert after(["Remote"], reading("listed_countries", ["Germany"])) == ("country-remote", False)
+    assert after(["Remote"], reading("us_canada")) == ("us-remote", False)
+    assert after(["Remote"], reading("listed_countries", ["NYC", "San Francisco, CA"])) == ("us-remote", False)
+    assert after(["Remote"], reading("other_region", ["Vietnam"])) == ("elsewhere-remote", False)
+    assert after(["Remote"], reading("listed_countries", ["Kazakhstan"])) == ("elsewhere-remote", False)   # named, unknown
+    assert after(["Remote"], reading("office_only", ["London"])) == ("office-required", False)
+    assert after(["Remote"], reading("unstated")) == ("remote-unclear", False)
+    # inferred, not stated: shown where the model puts it, with a note
+    assert after(["Remote"], reading("worldwide", basis="implied")) == ("europe-remote", True)
+    # the model may promote a role the rules tied to one country, with a note
+    assert after(["Remote, Germany"], YES) == ("europe-remote", True)
+    assert after(["Remote, Germany"], reading("listed_countries", ["Germany"])) == ("country-remote", False)
+    # a role the rules put in the top group is never moved down by the model, only flagged
+    assert after(["Remote, Europe"], reading("us_canada")) == ("europe-remote", True)
+    assert after(["Remote, Europe"], reading("office_only", ["London"])) == ("europe-remote", True)
+    # a claim of "home named" needs a home place in what the model returned
+    assert after(["Remote"], reading("home_named", ["Vietnam"], quote="We are remote-first.")) == ("elsewhere-remote", False)
+    # nothing usable: the rules stand
+    assert after(["Remote"], {**YES, "quote": "Invented sentence."}) == ("remote-unclear", False)
+    assert after(["Remote"], None) == ("remote-unclear", False)
+    j = jw.apply_reading(read_job(), YES)
+    assert j.reading == YES and j.where == "Europe"
+    assert j.reasons[-1] == 'model (stated, employer of record): "You can work from any EU country through our employer of record."'
+    # the "where" line is built from the places the model named, so it stays short
+    w = lambda r: jw.apply_reading(read_job(), r).where
+    assert w(reading("listed_countries", ["UK", "Spain", "Germany"], where="a very long sentence " * 9)) == "UK, Spain, Germany"
+    assert w(reading("worldwide")) == "anywhere" and w(reading("unstated")) == "" and w(reading("us_canada")) == "US or Canada"
+    assert w(reading("office_only", ["London", "Toronto"])) == "office in London, Toronto"
+    assert w(reading("europe_wide", ["EMEA"])) == "EMEA"
+    assert jw.apply_reading(read_job(), reading("unstated")).reasons[-1] == 'model (stated): "We are remote-first."'
+
+
+def test_rules_alone_also_say_where():
+    assert jw.classify(jw.Job("c", "ashby", "1", "t", ["Remote, Germany", "Remote - Poland"], None, "u", "x")).where == "Germany, Poland"
+    assert jw.classify(jw.Job("c", "ashby", "1", "t", ["Remote - US"], None, "u", "x")).where == "US or Canada"
+    assert jw.classify(jw.Job("c", "ashby", "1", "t", ["Remote"], None, "u", "x")).where == ""
+
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _no_api_key(monkeypatch):
+    """Tests are offline: a key in the environment must never reach a run that was not given a fake client."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+
+def test_reader_reads_new_roles_once_and_caches(tmp_path: Path):
+    state, client = {"readings": {}}, FakeClient(answer=FULL)
+    reader = jw.Reader(state, client, cap=5, today=date(2026, 11, 23))
+    assert reader(read_job(), new=True).verdict == "europe-remote"
+    assert reader(read_job(), new=True).verdict == "europe-remote"              # from the cache
+    assert reader(read_job(), new=False).verdict == "europe-remote"             # cached answer applies to old roles
+    assert len(client.messages.calls) == 1 and reader.read == 1
+    assert state["readings"]["ashby:Acme:1"]["where_kind"] == "europe_wide"
+    assert state["readings"]["ashby:Acme:1"]["date"] == "2026-11-23"
+
+
+def test_reader_respects_the_cap_and_skips_what_it_should():
+    client = FakeClient(answer=FULL)
+    reader = jw.Reader({"readings": {}}, client, cap=0, today=date(2026, 11, 23))
+    assert reader(read_job(), new=True).verdict == "remote-unclear" and reader.unread == 1
+    reader = jw.Reader({"readings": {}}, client, cap=5, today=date(2026, 11, 23))
+    reader(read_job(), new=False)                                               # old and never read: left alone
+    reader(jw.classify(jw.Job("Acme", "ashby", "9", "t", ["Berlin"], None, "u", POSTING.replace("remote", "office"))), new=True)   # not a remote role
+    reader(read_job(text=""), new=True)                                         # no description
+    assert client.messages.calls == [] and reader.unread == 0
+
+
+def test_reader_without_a_client_or_with_a_failing_one_keeps_rule_verdicts():
+    reader = jw.Reader({"readings": {}}, None, cap=5, today=date(2026, 11, 23))
+    assert reader(read_job(), new=True).verdict == "remote-unclear" and reader.unread == 1
+    state = {"readings": {}}
+    reader = jw.Reader(state, FakeClient(error=RuntimeError("401")), cap=5, today=date(2026, 11, 23))
+    assert reader(read_job(), new=True).verdict == "remote-unclear"
+    assert reader.unread == 1 and state["readings"] == {"ashby:Acme:1": {"failed": 1, "date": "2026-11-23"}}
+
+
+def test_old_state_file_without_readings_loads(tmp_path: Path):
+    p = tmp_path / "state.json"
+    p.write_text(json.dumps({"seen": {}, "resolved": {}}))
+    assert jw.load_state(p)["readings"] == {}
+
+
+def _reading_board(tmp_path: Path, model_line: str = ""):
+    ashby = {"jobs": [
+        {"id": "r1", "title": "Bioinformatics Scientist", "location": "Remote", "isListed": True,
+         "jobUrl": "https://jobs.ashbyhq.com/acme/r1", "descriptionPlain": POSTING},
+        {"id": "r2", "title": "Computational Biologist", "location": "Remote, Germany", "isListed": True,
+         "jobUrl": "https://jobs.ashbyhq.com/acme/r2", "descriptionPlain": POSTING},
+    ]}
+    cfg = tmp_path / "companies.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["computational biolog", "bioinformatic"]\n' + model_line +
+                   '[[company]]\nname = "Acme"\nats = "ashby"\nslug = "acme"\n')
+    return cfg, fake_fetch({("ashby", "acme"): ashby})
+
+
+def test_run_reads_new_matches_and_reports_the_evidence(tmp_path: Path):
+    cfg, fetch = _reading_board(tmp_path)
+    client = FakeClient(answer=FULL)
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23), client=client)
+    top = report.split("## Remote, with a Europe signal")[1].split("\n## ")[0]
+    assert n == 2 and "Bioinformatics Scientist" in top and "Computational Biologist" in top
+    assert "model (stated, employer of record)" in report and report.count("verify:") == 1 and "Model read 2 roles" in report
+    assert json.loads((tmp_path / "s.json").read_text())["readings"]["ashby:Acme:r1"]["where_kind"] == "europe_wide"
+    report2, _ = jw.run(cfg, tmp_path / "s.json", None, True, fetch, today=date(2026, 11, 24), client=client)
+    assert len(client.messages.calls) == 2                                      # nothing is read twice
+    assert "Computational Biologist" in report2 and "model (stated, employer of record)" in report2   # cached readings still apply
+
+
+def test_run_without_a_client_reports_rules_only(tmp_path: Path):
+    cfg, fetch = _reading_board(tmp_path, "[model]\nenabled = false\n")
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
+    assert n == 1 and "region unclear" in report and "Bioinformatics Scientist" in report and "Model read" not in report
+    # nothing is dropped: the Germany-only role is listed under its own heading, with the country
+    country = report.split("## Remote, limited to one or two other countries")[1].split("\n## ")[0]
+    assert "Computational Biologist" in country and "where: Germany" in country
+
+
+def test_run_with_a_failing_client_finishes_and_says_what_was_not_read(tmp_path: Path):
+    cfg, fetch = _reading_board(tmp_path)
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23),
+                       client=FakeClient(error=RuntimeError("401")))
+    assert n == 1 and "region unclear" in report and "2 were not read" in report
+
+
+def test_scope_weak_europe_hints_in_the_description_do_not_make_a_role_europe_wide():
+    # found on live boards: "EMEA" or "CET" somewhere in the text of a role located elsewhere
+    assert scope_of(["Singapore", "Korea"], flag=True, text="You will partner with our EMEA team.") == \
+        ("elsewhere", "elsewhere-remote")
+    assert scope_of(["Germany"], flag=True, text="Covers the EMEA region.") == ("europe-single", "country-remote")
+    assert scope_of(["Italy"], flag=True, text="You must be authorised to work in the EU.") == \
+        ("europe-single", "country-remote")
+    assert scope_of(["Remote"], text="Our team spans EMEA.") == ("none", "remote-unclear")
+    j = jw.classify(jw.Job("c", "ashby", "1", "t", ["Remote"], None, "u", "Our team spans EMEA."))
+    assert any("emea" in r for r in j.reasons)                                   # still shown as a hint
+    assert scope_of(["Germany"], flag=True, text="This role is Europe-based.") == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote"], text="You can work remotely from anywhere in Europe.") == ("europe-wide", "europe-remote")
+
+
+def test_scope_bare_remote_next_to_a_region_entry_takes_that_region():
+    assert scope_of(["Remote", "Europe", "United States", "New York"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote", "Prague"]) == ("europe-wide", "europe-remote")
+
+
+def test_scope_more_places_outside_europe():
+    for place in ("Uruguay", "Ecuador - Fully Remote", "Paraguay", "Remote - LATAM", "Remote, APAC", "Santo Domingo"):
+        assert scope_of([place], flag=True) == ("elsewhere", "elsewhere-remote"), place
+    assert scope_of(["Washington, D.C."], flag=True) == ("us", "us-remote")
+    assert scope_of(["D.C."], flag=True) == ("us", "us-remote")
+
+
+# --------------------------------------------------------------------------- findings from the branch review
+
+def test_us_wording_needs_the_country_not_the_pronoun():
+    assert scope_of(["Remote - Europe"], text="You must be able to join us for quarterly offsites.") == \
+        ("europe-wide", "europe-remote")
+    assert scope_of(["Remote"], text="Candidates must be excited to work with us.") == ("none", "remote-unclear")
+    assert scope_of(["Remote"], text="You must reside in the US.") == ("us", "us-remote")
+    assert scope_of(["Remote"], text="Must be authorized to work in the U.S. without sponsorship.") == ("us", "us-remote")
+
+
+def test_an_entry_naming_both_the_us_and_europe_is_not_us_only():
+    for loc in ("Remote - US or Europe", "Remote - Europe/US", "Remote, US, UK, EU", "Remote - EMEA / Americas",
+                "Remote - North America or Europe", "Remote - Europe, Canada", "New York or Remote (EU)",
+                "Remote - Worldwide (US hours)", "Remote (Prague, Czechia or Austin, TX)",
+                "Remote (United States) / Remote (Europe)"):
+        assert scope_of([loc]) == ("europe-wide", "europe-remote"), loc
+    assert scope_of(["Remote - US or UK"]) == ("europe-single", "country-remote")
+    assert scope_of(["Remote - Cambridge, MA"]) == ("us", "us-remote")           # a US town named like a European one
+
+
+def test_place_tables_do_not_match_inside_other_words_or_guess_ambiguous_codes():
+    assert scope_of(["Berlin-Charlottenburg; Remote"]) == ("none", "remote-unclear")
+    assert scope_of(["Remote, DE"]) == ("none", "remote-unclear")
+    assert scope_of(["Valletta, MT; Remote"]) == ("none", "remote-unclear")
+    assert scope_of(["Remote - Jerome, ID"]) == ("us", "us-remote")
+
+
+def test_us_boilerplate_does_not_hide_a_role_whose_location_names_europe_or_czechia():
+    text = "US applicants must be authorized to work in the United States."
+    for locs in (["Remote; Prague"], ["Remote - EMEA"]):
+        j = jw.classify(jw.Job("c", "ashby", "1", "t", locs, None, "u", text))
+        assert (j.scope, j.verdict) == ("europe-wide", "europe-remote") and "US-only wording" in j.verify, locs
+
+
+def test_europe_wording_in_the_description_does_not_override_a_location_outside_europe():
+    j = jw.classify(jw.Job("c", "ashby", "1", "t", ["Remote - US"], None, "u", "You will support our EU-based customers."))
+    assert (j.scope, j.verdict) == ("us", "us-remote") and "Europe" in j.verify
+    assert scope_of(["Remote (US)"], text="You will be working across Europe and the US.") == ("us", "us-remote")
+    assert scope_of(["Remote"], text="We are a museu-based collective.") == ("none", "remote-unclear")
+
+
+def test_every_remote_group_is_reported_and_only_the_chosen_ones_notify(tmp_path: Path):
+    ashby = {"jobs": [
+        {"id": str(i), "title": "Bioinformatics Scientist", "location": loc, "isListed": True,
+         "jobUrl": f"https://jobs.ashbyhq.com/acme/{i}", "descriptionPlain": "Build pipelines."}
+        for i, loc in enumerate(["Remote, Europe", "Remote", "Remote, Germany", "Remote - US", "Remote - India"])]}
+    cfg = tmp_path / "companies.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["bioinformatic"]\n[model]\nenabled = false\n'
+                   '[[company]]\nname = "Acme"\nats = "ashby"\nslug = "acme"\n')
+    fetch = fake_fetch({("ashby", "acme"): ashby})
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
+    heads = [l[3:] for l in report.splitlines() if l.startswith("## ")]
+    assert heads == ["Remote, with a Europe signal", "Remote, region unclear (ask the recruiter)",
+                     "Remote, limited to one or two other countries", "Remote, US or Canada",
+                     "Remote, outside Europe and the US"]
+    assert n == 2                                                                # Europe + unclear notify; the rest are listed only
+    # explicit notify list
+    cfg.write_text(cfg.read_text().replace('include_titles = ["bioinformatic"]',
+                                           'include_titles = ["bioinformatic"]\nnotify = ["europe-remote"]'))
+    assert jw.run(cfg, tmp_path / "t.json", None, False, fetch, today=date(2026, 11, 23))[1] == 1
+
+
+def test_roles_wait_for_the_next_notification_instead_of_passing_unseen(tmp_path: Path):
+    def board(*locs):
+        return fake_fetch({("ashby", "acme"): {"jobs": [
+            {"id": str(i), "title": "Bioinformatics Scientist", "location": loc, "isListed": True,
+             "jobUrl": f"https://jobs.ashbyhq.com/acme/{i}", "descriptionPlain": "Build pipelines."} for i, loc in enumerate(locs)]}})
+    cfg = tmp_path / "companies.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["bioinformatic"]\n[model]\nenabled = false\n'
+                   '[[company]]\nname = "Acme"\nats = "ashby"\nslug = "acme"\n')
+    r1, n1 = jw.run(cfg, tmp_path / "s.json", None, False, board("Remote - US"), today=date(2026, 11, 23))
+    assert n1 == 0 and "Remote - US" in r1                                       # no notification today
+    r2, n2 = jw.run(cfg, tmp_path / "s.json", None, False, board("Remote - US", "Remote, Europe"), today=date(2026, 11, 24))
+    assert n2 == 1 and "Remote - US" in r2 and "Remote, Europe" in r2            # the US role rides along with the next one
+    r3, n3 = jw.run(cfg, tmp_path / "s.json", None, False, board("Remote - US", "Remote, Europe"), today=date(2026, 11, 25))
+    assert n3 == 0 and "Remote - US" not in r3
+
+
+def test_reader_counts_attempts_against_the_cap_and_stops_after_repeated_failures():
+    def jobs(n):
+        return [jw.classify(jw.Job("Acme", "ashby", str(i), "Bioinformatician", ["Remote"], None, "u", POSTING)) for i in range(n)]
+    client = FakeClient(answer=FULL, stop="max_tokens")
+    reader = jw.Reader({"readings": {}}, client, cap=2, today=date(2026, 11, 23))
+    for j in jobs(6):
+        reader(j, new=True)
+    assert len(client.messages.calls) == 2 and reader.unread == 6               # unusable answers still spend the cap
+    client = FakeClient(error=RuntimeError("down"))
+    reader = jw.Reader({"readings": {}}, client, cap=50, today=date(2026, 11, 23))
+    for j in jobs(10):
+        reader(j, new=True)
+    assert len(client.messages.calls) == 3 and reader.unread == 10              # three failures in a row: stop asking
+
+
+def test_reader_gives_up_on_a_role_that_never_yields_an_answer():
+    state, client = {"readings": {}}, FakeClient(answer=FULL, stop="max_tokens")
+    for day in range(23, 29):                                                    # six runs; the role stays new (hidden)
+        jw.Reader(state, client, cap=5, today=date(2026, 11, day))(read_job(["Remote, Germany"]), new=True)
+    assert len(client.messages.calls) == 3 and state["readings"]["ashby:Acme:1"]["failed"] == 3
+    ok = FakeClient(answer=FULL)
+    state = {"readings": {"ashby:Acme:1": {"failed": 1, "date": "2026-11-22"}}}
+    assert jw.Reader(state, ok, cap=5, today=date(2026, 11, 23))(read_job(), new=True).verdict == "europe-remote"
+    state = {"readings": {"ashby:Acme:1": {"czechia": "yes"}}}                   # a damaged entry is ignored, not a crash
+    assert jw.Reader(state, None, cap=5, today=date(2026, 11, 23))(read_job(), new=False).verdict == "remote-unclear"
+
+
+def test_run_says_when_a_key_is_set_but_the_package_is_missing(tmp_path: Path, monkeypatch):
+    import sys
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setitem(sys.modules, "anthropic", None)                          # import anthropic -> ImportError
+    cfg, fetch = _reading_board(tmp_path)
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
+    assert n == 1 and "anthropic package could not be loaded" in report
+
+
+def test_no_verify_note_when_the_location_itself_names_europe():
+    j = jw.classify(jw.Job("c", "ashby", "1", "t", ["Europe", "Israel (remote)"], True, "u", "Our team is Europe-based."))
+    assert (j.verdict, j.verify) == ("europe-remote", "")
+
+
+# --------------------------------------------------------------------------- application-form location choices
+
+@pytest.fixture(autouse=True)
+def _no_form_posts(monkeypatch):
+    """Tests are offline: the Ashby form request must never reach the network."""
+    monkeypatch.setattr(jw, "post_json", lambda url, body: None)
+
+
+ASHBY_FORM = {"data": {"jobPosting": {"applicationForm": {"sections": [{"fieldEntries": [
+    {"field": {"type": "Location", "title": "Current Location"}},
+    {"field": {"type": "ValueSelect", "title": "Preferred Location",
+               "selectableValues": [{"label": l} for l in ("NYC", "BOS", "Zurich", "US Remote", "EU Remote")]}},
+    {"field": {"type": "MultiValueSelect", "title": "Willing to relocate?",
+               "selectableValues": [{"label": l} for l in ("Boston", "NYC", "Zurich", "No")]}},
+    {"field": {"type": "ValueSelect", "title": "How did you hear about us?",
+               "selectableValues": [{"label": l} for l in ("Job board", "Referral")]}},
+]}]}}}}
+GREENHOUSE_FORM = {"questions": [
+    {"label": "Which location do you prefer?", "fields": [{"values": [{"label": "Remote - Europe"}, {"label": "Boston"}]}]},
+    {"label": "Country", "fields": [{"values": [{"label": c} for c in
+                                               ["United Kingdom", "United States of America", "Argentina", "Armenia",
+                                                "Australia", "Austria", "Belarus", "Brazil", "Canada", "China",
+                                                "Croatia", "Cyprus", "Czechia", "Denmark", "Estonia", "Finland"]]}]},
+    {"label": "Are you legally authorized to work in the job location?", "fields": [{"values": [{"label": "Yes"}, {"label": "No"}]}]},
+    {"label": "Do you currently reside within the continental United States?", "fields": [{"values": [{"label": "Yes"}, {"label": "No"}]}]},
+    {"label": "LinkedIn Profile", "fields": [{"values": []}]},
+]}
+
+
+def test_only_location_preference_questions_count():
+    assert jw.location_choices(jw.parse_ashby_form(ASHBY_FORM)) == ["NYC", "BOS", "Zurich", "US Remote", "EU Remote"]
+    assert jw.location_choices(jw.parse_greenhouse_form(GREENHOUSE_FORM)) == ["Remote - Europe", "Boston"]
+    assert jw.location_choices([]) == [] and jw.parse_ashby_form(None) == [] and jw.parse_greenhouse_form({"x": 1}) == []
+    assert jw.parse_ashby_form({"errors": [{"message": "schema changed"}]}) == []
+
+
+def test_form_choices_decide_an_otherwise_unclear_role():
+    j = jw.Job("Proxima", "ashby", "1", "Computational Biologist", ["Zurich", "Boston", "Remote", "New York"], None, "u", "Build pipelines.")
+    assert jw.classify(j).verdict == "remote-unclear"
+    j.form = ["NYC", "BOS", "Zurich", "US Remote", "EU Remote"]
+    assert (jw.classify(j).scope, j.verdict) == ("europe-wide", "europe-remote")
+    assert 'application form offers "US Remote", "EU Remote"' in j.reasons
+    us = jw.Job("c", "ashby", "2", "t", ["Remote"], None, "u", "x", form=["US Remote", "NYC"])
+    assert jw.classify(us).verdict == "us-remote"
+    office = jw.Job("c", "ashby", "3", "t", ["Remote"], None, "u", "x", form=["Zurich", "Boston"])
+    assert jw.classify(office).verdict == "remote-unclear"                       # offices only: still unclear
+
+
+def test_fetch_form_asks_the_right_place_and_survives_failures():
+    posts = []
+    def post(url, body):
+        posts.append((url, body)); return json.dumps(ASHBY_FORM)
+    j = jw.Job("Proxima", "ashby", "abc", "t", ["Remote"], None, "u", "x", slug="proxima")
+    assert jw.fetch_form(j, get=lambda url: None, post=post) == ["NYC", "BOS", "Zurich", "US Remote", "EU Remote"]
+    assert "non-user-graphql" in posts[0][0] and posts[0][1]["variables"] == \
+        {"organizationHostedJobsPageName": "proxima", "jobPostingId": "abc"}
+    gets = []
+    def get(url):
+        gets.append(url); return json.dumps(GREENHOUSE_FORM)
+    g = jw.Job("Acme", "greenhouse_eu", "77", "t", ["Remote"], None, "u", "x", slug="acme")
+    assert jw.fetch_form(g, get=get, post=post) == ["Remote - Europe", "Boston"]
+    assert gets == ["https://boards-api.greenhouse.io/v1/boards/acme/jobs/77?questions=true"]
+    def boom(*a):
+        raise OSError("down")
+    assert jw.fetch_form(j, get=boom, post=boom) == [] and jw.fetch_form(g, get=boom, post=boom) == []
+    assert jw.fetch_form(jw.Job("c", "lever", "1", "t", ["Remote"], None, "u", "x", slug="c"), get=boom, post=boom) is None
+    assert jw.fetch_form(jw.Job("c", "ashby", "1", "t", ["Remote"], None, "u", "x"), get=boom, post=boom) is None   # no slug
+
+
+def test_run_reads_the_form_of_an_unclear_role_once(tmp_path: Path):
+    ashby = {"jobs": [
+        {"id": "p1", "title": "Computational Biologist", "location": "Zurich", "isListed": True,
+         "secondaryLocations": [{"location": "Boston"}, {"location": "Remote"}],
+         "jobUrl": "https://jobs.ashbyhq.com/proxima/p1", "descriptionPlain": "Build pipelines."},
+        {"id": "p2", "title": "Bioinformatics Scientist", "location": "Remote, Europe", "isListed": True,
+         "jobUrl": "https://jobs.ashbyhq.com/proxima/p2", "descriptionPlain": "Build pipelines."},
+    ]}
+    cfg = tmp_path / "companies.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["computational biolog", "bioinformatic"]\n'
+                   '[[company]]\nname = "Proxima"\nats = "ashby"\nslug = "proxima"\n')
+    posts = []
+    def post(url, body):
+        posts.append(body["variables"]["jobPostingId"]); return json.dumps(ASHBY_FORM)
+    fetch = fake_fetch({("ashby", "proxima"): ashby})
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23), post=post)
+    top = report.split("## Remote, with a Europe signal")[1].split("\n## ")[0]
+    assert n == 2 and "Computational Biologist" in top and 'application form offers "US Remote", "EU Remote"' in report
+    assert posts == ["p1"]                                                       # not asked for the role that was already clear
+    assert json.loads((tmp_path / "s.json").read_text())["forms"]["ashby:Proxima:p1"]["choices"][-1] == "EU Remote"
+    jw.run(cfg, tmp_path / "s.json", None, True, fetch, today=date(2026, 11, 24), post=post)
+    assert posts == ["p1"]                                                       # cached
+    saved = json.loads((tmp_path / "s.json").read_text())["forms"]["ashby:Proxima:p1"]
+    assert (saved["date"], saved["last"]) == ("2026-11-23", "2026-11-24")        # used again, so kept longer
+
+
+def test_form_choices_reach_the_model_and_count_as_quotable():
+    j = jw.classify(jw.Job("Acme", "ashby", "1", "Bioinformatician", ["Remote, Germany"], None, "u", POSTING, form=["EU Remote", "Berlin"]))
+    client = FakeClient(answer=FULL)
+    jw.ask_model(j, client)
+    assert "Application form location choices: EU Remote; Berlin" in client.messages.calls[0]["messages"][0]["content"]
+    assert jw.quote_found("EU Remote; Berlin", j)
+
+
+def test_quotes_from_the_lines_the_model_is_shown_are_found():
+    # found by running the real model on 78 live roles: 42 quotes began with the "Locations:" label it was shown
+    j = jw.classify(jw.Job("Acme", "ashby", "1", "Bioinformatician", ["Europe", "Europe - Remote"], None, "u", POSTING,
+                           form=["EU Remote", "Berlin"]))
+    assert jw.quote_found("Locations: Europe; Europe - Remote", j)
+    assert jw.quote_found("Application form location choices: EU Remote; Berlin", j)
+    assert jw.quote_found("Europe", j)                                           # short, but a real location entry
+    assert jw.quote_found("You can work from any EU country, through our employer of record", j)   # punctuation differs
+    assert not jw.quote_found("Open to candidates anywhere in Europe.", j)
+    assert not jw.quote_found("EU", j) and not jw.quote_found("", j)
+    sent = FakeClient(answer=FULL); jw.ask_model(j, sent)
+    assert jw.quote_found(sent.messages.calls[0]["messages"][0]["content"].splitlines()[2], j)   # the Locations line as sent
+
+
+def test_only_questions_about_where_you_want_to_work_count_on_the_form():
+    # found on live boards: these were counted as location choices and one put a US/Canada role in the top group
+    not_preferences = [
+        ("Where is your home base? Please select the location and time zone you live and work from:",
+         ["Canada — Eastern Time", "United States — Pacific Time", "Europe - CET", "Other Globally"]),
+        ("What is your right to work in this location?", ["I'm a citizen or have permanent residency", "I'd need a visa"]),
+        ("Where did you hear about this role?", ["Built In", "Glassdoor", "LinkedIn (post)"]),
+        ("Which is your background (remote sensing or other)?", ["Soccer analytics", "Sports analytics, but not soccer"]),
+        ("Are you able to work from our London office 3 days a week?", ["Yes", "No", "Yes but I may require flexibility"]),
+    ]
+    assert jw.location_choices(not_preferences) == []
+    for title in ("Preferred Location", "Which location do you prefer?", "Which office would you like to work from?",
+                  "Location preference", "Where would you like to be based?", "Desired work location"):
+        assert jw.location_choices([(title, ["Boston", "EU Remote"])]) == ["Boston", "EU Remote"], title
+
+
+def test_based_in_europe_counts_only_when_it_is_about_the_candidate_or_the_role():
+    text = "We are a globally distributed team, with business operations based in New York City and engineering based in Europe and New York."
+    assert scope_of(["Berlin, Remote in Germany", "Berlin"], text=text) == ("europe-single", "country-remote")
+    assert scope_of(["Remote"], text="We serve EU-based customers.") == ("none", "remote-unclear")
+    assert scope_of(["Remote"], text="Candidates must be based in Europe.") == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote"], text="You should be Europe-based.") == ("europe-wide", "europe-remote")
+    assert scope_of(["Germany"], flag=True, text="This role is Europe-based.") == ("europe-wide", "europe-remote")
+
+
+# --------------------------------------------------------------------------- home country
+
+@pytest.fixture(autouse=True)
+def _default_home():
+    jw.set_home({})
+    yield
+    jw.set_home({})
+
+
+def test_home_defaults_to_czechia_and_can_be_changed():
+    assert jw.HOME.country == "Czechia"
+    assert scope_of(["Remote - Prague"]) == ("europe-wide", "europe-remote")
+    jw.set_home({"home": {"country": "Portugal", "places": ["portugal", "lisbon", "porto"]}})
+    assert scope_of(["Remote - Lisbon"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote - Prague"]) == ("europe-single", "country-remote")  # Prague is one more foreign city
+    assert scope_of(["Remote, Portugal", "Remote, Spain"]) == ("europe-wide", "europe-remote")
+    assert "Portugal" in jw.VERDICTS_FOR(jw.HOME)["europe-partial"]
+    assert "Portugal" in jw.read_prompt() and "Lisbon" in jw.read_prompt() and "Czech" not in jw.read_prompt()
+
+
+def test_home_places_match_whole_words():
+    jw.set_home({"home": {"country": "Niger", "places": ["niger"]}})
+    assert scope_of(["Remote - Nigeria"]) == ("elsewhere", "elsewhere-remote")
+
+
+def test_home_named_reading_needs_a_home_place():
+    assert jw.apply_reading(read_job(), reading("home_named", ["Vietnam"])).verdict == "elsewhere-remote"
+    assert jw.apply_reading(read_job(), reading("home_named", ["Czech Republic"])).verdict == "europe-remote"
+
+
+def test_a_home_in_the_european_table_is_home_not_a_foreign_country():
+    jw.set_home({"home": {"country": "Germany", "places": ["germany", "deutschland", "berlin"]}})
+    j = jw.classify(jw.Job("c", "ashby", "1", "t", ["Remote, Germany"], None, "u", "x"))
+    assert (j.scope, j.verdict) == ("europe-wide", "europe-remote") and "germany" not in j.reasons[-1]
+    assert scope_of(["Remote, Deutschland"]) == ("europe-wide", "europe-remote")
+    assert scope_of(["Remote, France", "Remote, Spain"]) == ("europe-single", "country-remote")
+
+
+# --------------------------------------------------------------------------- check-model
+
+def test_check_model_reports_success_and_each_failure(monkeypatch):
+    lines = []
+    assert jw.check_model(FakeClient(answer=FULL), out=lines.append) == 0
+    assert any("Europe" in l for l in lines) and any("claude-haiku-5-5" in l for l in lines)
+    lines.clear()
+    assert jw.check_model(FakeClient(error=RuntimeError("401 invalid x-api-key")), out=lines.append) == 1
+    assert "401 invalid x-api-key" in " ".join(lines)
+    lines.clear()
+    monkeypatch.setattr(jw, "make_client", lambda: None)
+    assert jw.check_model(out=lines.append) == 2 and "ANTHROPIC_API_KEY" in " ".join(lines)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test"); lines.clear()
+    assert jw.check_model(out=lines.append) == 2 and "pip install anthropic" in " ".join(lines)
+
+
+def test_ask_model_strict_raises_what_went_wrong():
+    with pytest.raises(RuntimeError, match="max_tokens"):
+        jw.ask_model(read_job(), FakeClient(answer=FULL, stop="max_tokens"), strict=True)
+
+
+# --------------------------------------------------------------------------- state pruning
+
+def test_unused_readings_and_forms_are_dropped_after_60_days():
+    state = {"readings": {"a": {"date": "2026-01-01", "last": "2026-09-01"}, "b": {"date": "2026-01-01", "last": "2026-11-20"},
+                          "c": {"date": "2026-11-01"}, "d": {"failed": 3, "date": "2026-08-01"}},
+             "forms": {"a": {"choices": [], "date": "2026-08-01"}, "b": {"choices": ["EU Remote"], "date": "2026-08-01", "last": "2026-11-22"}}}
+    assert jw.prune_state(state, date(2026, 11, 23)) == 3
+    assert sorted(state["readings"]) == ["b", "c"] and sorted(state["forms"]) == ["b"]
+    reader = jw.Reader({"readings": {"ashby:Acme:1": {**YES, "date": "2026-01-01"}}}, None, cap=5, today=date(2026, 11, 23))
+    reader(read_job(), new=False)
+    assert reader.readings["ashby:Acme:1"]["last"] == "2026-11-23"
+
+
+def test_the_czech_language_is_not_a_home_place():
+    job = read_job(text="This role is remote. Fluent Czech required.")
+    r = reading("home_named", [], quote="Fluent Czech required.")
+    assert jw.apply_reading(job, r).verdict == "remote-unclear"
+    assert '"Czech Republic"' in jw.read_prompt() and '"Czech",' not in jw.read_prompt()
+
+
+def test_czech_places_are_known_to_users_living_elsewhere():
+    jw.set_home({"home": {"country": "Portugal", "places": ["portugal", "lisbon"]}})
+    assert scope_of(["Remote, Czech Republic"]) == ("europe-single", "country-remote")
+    assert scope_of(["Remote - Prague"]) == ("europe-single", "country-remote")
+    assert scope_of(["Remote, Czechia", "Remote, Germany", "Remote, France"]) == ("europe-multi", "europe-partial")
+
+
+# --------------------------------------------------------------------------- budgets and rotation for discovered boards
+
+def test_discovered_boards_rotate_with_hit_boards_first():
+    boards = {f"workable:b{i}": {"ats": "workable", "slug": f"b{i}"} for i in range(6)}
+    boards["workable:b1"]["checked"] = "2026-11-20"
+    boards["workable:b2"]["checked"] = "2026-11-01"
+    boards["workable:b3"].update(checked="2026-11-22", hit="2026-11-10")
+    boards["ashby:a0"] = {"ats": "ashby", "slug": "a0", "checked": "2026-11-22"}
+    boards["workable:gone"] = {"ats": "workable", "slug": "gone", "dead": "2026-11-01"}
+    todo, skipped = jw.plan_discovered(boards, {"workable": 4}, date(2026, 11, 23))
+    assert [s for _, a, s in todo if a == "workable"] == ["b3", "b0", "b4", "b5"]   # hit, then never checked
+    assert ("a0", "ashby", "a0") in todo and skipped == {"workable": 2}             # b2 and b1 wait; dead is not counted
+
+
+def test_a_throttled_system_stops_for_the_run_and_nothing_is_marked_failed():
+    seen = []
+    def fetch(url):
+        seen.append(url)
+        if "workable" in url and len([u for u in seen if "workable" in u]) > 2:
+            raise jw.Throttled("429")
+        return json.dumps({"jobs": []})
+    boards = [(f"w{i}", "workable", f"w{i}") for i in range(10)] + [("a", "ashby", "a")]
+    jobs, failures, cut = jw.collect(boards, fetch, workers=1)
+    assert failures == [] and cut == {"workable": 8} and len([u for u in seen if "workable" in u]) == 3
+    assert any("ashbyhq" in u for u in seen)                                        # other systems carry on
+
+
+def test_a_paced_system_is_spaced_and_does_not_hold_up_the_others(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(jw.time, "sleep", lambda s: sleeps.append(s))
+    fetch = lambda url: json.dumps({"jobs": []})
+    boards = [(f"w{i}", "workable", f"w{i}") for i in range(3)] + [("a", "ashby", "a")]
+    jobs, failures, cut = jw.collect(boards, fetch, workers=2, intervals={"workable": 1.0})
+    assert failures == [] and cut == {} and len(sleeps) >= 2 and all(0 < s <= 1.0 for s in sleeps)
+
+
+def test_throttled_on_the_first_request_reads_nothing_and_marks_nothing(tmp_path: Path):
+    dfile = tmp_path / "discovered.json"
+    dfile.write_text(json.dumps({"boards": {f"workable:w{i}": {"ats": "workable", "slug": f"w{i}"} for i in range(30)}}))
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(DISC_CONFIG.format(file=dfile.as_posix()).split("[[company]]")[0])
+    def fetch(url):
+        raise jw.Throttled("HTTP 429")
+    report, _ = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
+    assert "Workable: 0 of 30 discovered boards read this run" in report and "## Errors" not in report
+    assert "nothing was pruned" not in report
+    assert not any("dead" in b or "checked" in b for b in json.loads(dfile.read_text())["boards"].values())
+
+
+def test_run_reads_discovered_boards_within_the_budget(tmp_path: Path):
+    dfile = tmp_path / "discovered.json"
+    dfile.write_text(json.dumps({"boards": {f"workable:w{i}": {"ats": "workable", "slug": f"w{i}"} for i in range(3)}}))
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(DISC_CONFIG.format(file=dfile.as_posix()).split("[[company]]")[0]
+                   + "[discovery.budget]\nworkable = 2\n[discovery.interval]\nworkable = 0\n")
+    fetch = fake_fetch({("workable", f"w{i}"): WORKABLE for i in range(3)})
+    report, _ = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
+    boards = json.loads(dfile.read_text())["boards"]
+    assert sorted(b.get("checked", "-") for b in boards.values()) == ["-", "2026-11-23", "2026-11-23"]
+    assert "Workable: 2 of 3 discovered boards read this run" in report
+    hit = [b for b in boards.values() if b.get("checked")]
+    assert all(b.get("hit") == "2026-11-23" for b in hit)          # WORKABLE has a title-matched role
+
+
+def test_common_crawl_429_is_still_retried_with_backoff(monkeypatch):
+    calls = []
+    def fetch_text(url, timeout=None):
+        calls.append(url)
+        if len(calls) < 3:
+            raise jw.Throttled("HTTP 429")
+        return "ok"
+    monkeypatch.setattr(jw, "fetch_text", fetch_text)
+    assert jw.fetch_patient("https://index.commoncrawl.org/x", sleep=lambda s: None) == "ok" and len(calls) == 3
+
+
+# --------------------------------------------------------------------------- Workday
+
+WORKDAY_LIST = {"total": 2, "jobPostings": [
+    {"title": "Computational Biologist", "externalPath": "/job/Basel/Computational-Biologist_X_1",
+     "locationsText": "5 Locations", "postedOn": "Posted Today", "bulletFields": ["X_1"]},
+    {"title": "Office Assistant", "externalPath": "/job/Kaiseraugst/Office-Assistant_X_2",
+     "locationsText": "Kaiseraugst", "postedOn": "Posted 3 Days Ago", "bulletFields": ["X_2"]},
+]}
+WORKDAY_DETAIL = {"jobPostingInfo": {
+    "title": "Computational Biologist", "jobDescription": "<p>Analyse <b>single-cell</b> data with us.</p>",
+    "location": "Basel", "additionalLocations": ["Prague", "Remote - Europe"], "remoteType": "Remote",
+    "startDate": "2026-11-20", "jobReqId": "X_1",
+    "externalUrl": "https://roche.wd3.myworkdayjobs.com/roche-ext/job/Basel/Computational-Biologist_X_1"}}
+ROCHE = "roche.wd3.myworkdayjobs.com/roche/roche-ext"
+
+
+def test_workday_search_dedupes_across_keywords_and_builds_urls():
+    posts = []
+    def post(url, body):
+        posts.append((url, body["searchText"], body["offset"])); return json.dumps(WORKDAY_LIST)
+    jobs = jw.fetch_workday("Roche", ROCHE, ["bioinformatics", "single cell"], post=post)
+    assert len(jobs) == 2 and len(posts) == 2
+    assert posts[0][0] == "https://roche.wd3.myworkdayjobs.com/wday/cxs/roche/roche-ext/jobs"
+    assert jobs[0].url.startswith("https://roche.wd3.myworkdayjobs.com/roche-ext/job/") and jobs[0].text == ""
+    assert jobs[0].slug == ROCHE and jobs[0].ats == "workday"
+
+
+def test_workday_search_pages_until_the_total():
+    page = lambda off: {"total": 45 if off == 0 else 0, "jobPostings": [
+        {"title": f"Scientist {off + i}", "externalPath": f"/job/Basel/S_{off + i}", "locationsText": "Basel"}
+        for i in range(min(20, 45 - off))]}
+    offsets = []
+    def post(url, body):
+        offsets.append(body["offset"]); return json.dumps(page(body["offset"]))
+    assert len(jw.fetch_workday("Roche", ROCHE, ["scientist"], post=post)) == 45 and offsets == [0, 20, 40]
+
+
+def test_workday_detail_fills_text_locations_and_remote():
+    j = jw.Job("Roche", "workday", "X_1", "Computational Biologist", ["5 Locations"], None,
+               "https://roche.wd3.myworkdayjobs.com/roche-ext/job/Basel/X_1", slug=ROCHE)
+    gets = []
+    jw.fill_workday(j, get=lambda url: (gets.append(url), json.dumps(WORKDAY_DETAIL))[1])
+    assert gets == ["https://roche.wd3.myworkdayjobs.com/wday/cxs/roche/roche-ext/job/Basel/X_1"]
+    assert j.locations == ["Basel", "Prague", "Remote - Europe"] and j.remote_flag is True and j.posted == "2026-11-20"
+    assert "<" not in j.text and jw.classify(j).verdict == "europe-remote"
+
+
+def test_workday_hybrid_and_country():
+    detail = {"jobPostingInfo": {**WORKDAY_DETAIL["jobPostingInfo"], "additionalLocations": [],
+                                 "remoteType": "Hybrid", "location": "Mississauga",
+                                 "country": {"descriptor": "Canada"}}}
+    j = jw.Job("Roche", "workday", "X_1", "t", ["Mississauga"], None,
+               "https://roche.wd3.myworkdayjobs.com/roche-ext/job/Basel/X_1", slug=ROCHE)
+    jw.fill_workday(j, get=lambda url: json.dumps(detail))
+    assert j.locations == ["Hybrid - Mississauga, Canada"] and j.remote_flag is None
+
+
+def test_workday_site_is_found_on_a_company_website():
+    html = '<a href="https://gsk.wd5.myworkdayjobs.com/en-US/GSKCareers">Careers</a>'
+    assert ("workday", "gsk.wd5.myworkdayjobs.com/gsk/GSKCareers") in jw.scan_html(html)
+    assert ("workday", "roche.wd3.myworkdayjobs.com/roche/roche-ext") in jw.scan_html(
+        '<a href="https://roche.wd3.myworkdayjobs.com/roche-ext">Jobs</a>')
+
+
+def test_run_reads_workday_details_for_matching_new_roles_only(tmp_path: Path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["computational biolog"]\n[workday]\nkeywords = ["biology"]\n'
+                   f'[[company]]\nname = "Roche"\nats = "workday"\nslug = "{ROCHE}"\n')
+    gets = []
+    def fetch(url):
+        gets.append(url); return json.dumps(WORKDAY_DETAIL) if "/wday/cxs/" in url else None
+    post = lambda url, body: json.dumps(WORKDAY_LIST)
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23), post=post)
+    assert n == 1 and "Computational Biologist" in report and "Office Assistant" not in report
+    assert gets == ["https://roche.wd3.myworkdayjobs.com/wday/cxs/roche/roche-ext/job/Basel/Computational-Biologist_X_1"]
+    jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 24), post=post)
+    assert len(gets) == 1                                                       # seen: no second detail request
+
+
+# --------------------------------------------------------------------------- Teamtailor
+
+TEAMTAILOR = {"version": "https://jsonfeed.org/version/1.1", "items": [
+    {"id": "fb8c-1", "title": "Bioinformatics Scientist", "url": "https://acme.teamtailor.com/jobs/101-bioinformatics-scientist",
+     "date_published": "2026-11-16T10:25:07+01:00", "content_html": "<p>Join our <b>genomics</b> team.</p>",
+     "_jobposting": {"@type": "JobPosting", "title": "Bioinformatics Scientist",
+                     "identifier": {"@type": "PropertyValue", "name": "Acme", "value": "101"},
+                     "jobLocation": [{"@type": "Place", "address": {"addressLocality": "Stockholm", "addressCountry": "SE"}}],
+                     "jobLocationType": "TELECOMMUTE", "applicantLocationRequirements": [{"@type": "Country", "name": "Europe"}]}},
+    {"id": "fb8c-2", "title": "Lab Technician", "url": "https://acme.teamtailor.com/jobs/102-lab-technician",
+     "date_published": "2026-11-10T09:00:00+01:00", "content_html": "<p>In our lab.</p>",
+     "_jobposting": {"@type": "JobPosting", "title": "Lab Technician",
+                     "jobLocation": [{"@type": "Place", "address": {"addressLocality": "Uppsala", "addressCountry": "SE"}}]}},
+]}
+
+
+def test_teamtailor_feed():
+    jobs = jw.parse_teamtailor("Acme", TEAMTAILOR, "teamtailor", "acme")
+    a, b = jobs
+    assert a.id and a.url.startswith("https://") and a.posted == "2026-11-16" and "<" not in a.text
+    assert a.remote_flag is True and "Europe" in a.locations and jw.classify(a).verdict == "europe-remote"
+    assert b.remote_flag is None and jw.classify(b).verdict in ("europe-onsite", "other")
+    assert jw.ENDPOINTS["teamtailor"].format(slug="acme") == "https://acme.teamtailor.com/jobs.json"
+    assert jw.board_url("teamtailor", "careers.example.com") == "https://careers.example.com/jobs.json"
+
+
+def test_teamtailor_board_is_read_and_found_on_websites():
+    seen = []
+    def fetch(url):
+        seen.append(url); return json.dumps(TEAMTAILOR)
+    assert len(jw.fetch_board("Acme", "teamtailor", "careers.example.com", fetch)) == 2
+    assert seen == ["https://careers.example.com/jobs.json"]
+    assert ("teamtailor", "acme") in jw.scan_html('<a href="https://acme.teamtailor.com/jobs">Jobs</a>')
+
+
+def test_teamtailor_feed_is_a_board_and_odd_locations_are_skipped():
+    assert jw.is_board("teamtailor", TEAMTAILOR) and not jw.is_board("teamtailor", {"html": "x"})
+    odd = {"items": [{"id": "1", "title": "t", "url": "u", "_jobposting": {"jobLocation": ["Remote", None]}}]}
+    assert jw.parse_teamtailor("Acme", odd, "teamtailor", "acme")[0].locations == []
+
+
+def test_probe_never_guesses_teamtailor_by_name():
+    seen = []
+    def fetch(url):
+        seen.append(url); return None
+    jw.probe("Acme Bio", fetch)
+    assert seen and not any("teamtailor" in u for u in seen)
+
+
+# --------------------------------------------------------------------------- unresolved companies
+
+def test_unresolved_companies_get_a_reason():
+    pages = {"https://a.example": '<a href="/careers">Careers</a>', "https://a.example/careers": '<a href="https://acme.bamboohr.com/jobs">Jobs</a>',
+             "https://b.example": "<p>Hello</p>"}
+    def fetch(url):
+        if "c.example" in url: raise OSError("down")
+        return pages.get(url.rstrip("/"))
+    companies = [{"name": "A", "website": "https://a.example"}, {"name": "B", "website": "https://b.example"},
+                 {"name": "C", "website": "https://c.example"}, {"name": "D"}, {"name": "E", "ats": "ashby", "slug": "e"}]
+    state = {"resolved": {"E": {"ats": "ashby", "slug": "e"}}}
+    assert jw.explain_unresolved(companies, state, fetch) == [
+        ("A", "careers page uses bamboohr"), ("B", "no careers page found"),
+        ("C", "website did not answer"), ("D", "no website in the config")]
+
+
+def test_unresolved_careers_page_without_a_known_system_and_the_cli(monkeypatch, tmp_path, capsys):
+    pages = {"https://f.example": '<a href="/jobs">Jobs</a>', "https://f.example/jobs": "<p>Email us your CV</p>"}
+    fetch = lambda url: pages.get(url.rstrip("/"))
+    companies = [{"name": "F", "website": "https://f.example"}, {"name": "G", "website": "https://g.example"}]
+    state = {"resolved": {"G": {"ats": None, "checked": "2026-11-17"}}}
+    assert jw.explain_unresolved(companies, state, fetch) == [
+        ("F", "careers page has no known job system"), ("G", "website did not answer")]
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[[company]]\nname = "F"\nwebsite = "https://f.example"\n')
+    monkeypatch.setattr(jw, "fetch_text", fetch)
+    assert jw.main(["unresolved", "--config", str(cfg), "--state", str(tmp_path / "none.json")]) == 0
+    out = capsys.readouterr().out
+    assert "careers page has no known job system: 1" in out and "F" in out
+
+
+def test_a_workday_link_on_a_website_resolves():
+    page = '<a href="https://roche.wd3.myworkdayjobs.com/en-US/roche-ext">Careers</a>'
+    post = lambda url, body: json.dumps(WORKDAY_LIST)
+    found = jw.resolve_from_website("Roche", "https://roche.example", lambda url: page, post=post)
+    assert found and (found["ats"], found["slug"]) == ("workday", ROCHE) and found["n_jobs"] == 2
+
+
+def test_workday_details_stop_at_the_first_429(tmp_path: Path):
+    listing = {"total": 3, "jobPostings": [
+        {"title": f"Computational Biologist {i}", "externalPath": f"/job/Basel/CB_{i}", "locationsText": "Basel"}
+        for i in range(3)]}
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["computational biolog"]\n[workday]\nkeywords = ["biology"]\n'
+                   f'[[company]]\nname = "Roche"\nats = "workday"\nslug = "{ROCHE}"\n')
+    gets = []
+    def fetch(url):
+        gets.append(url); raise jw.Throttled("HTTP 429")
+    report, _ = jw.run(cfg, tmp_path / "s.json", None, True, fetch, today=date(2026, 11, 23),
+                       post=lambda url, body: json.dumps(listing))
+    assert len(gets) == 1                                                       # three matching roles, one request
+
+
+def test_named_boards_cut_by_a_429_are_named_in_the_report(tmp_path: Path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["scientist"]\n'
+                   '[[company]]\nname = "Acme"\nats = "workable"\nslug = "acme"\n'
+                   '[[company]]\nname = "Beta"\nats = "workable"\nslug = "beta"\n')
+    def fetch(url):
+        raise jw.Throttled("HTTP 429")
+    report, _ = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 23))
+    assert "Acme" in report and "Beta" in report and "HTTP 429" in report
+    assert "discovered boards read" not in report
+
+
+def test_one_workday_host_throttling_does_not_stop_the_others():
+    other = "gsk.wd5.myworkdayjobs.com/gsk/GSKCareers"
+    def post(url, body):
+        if "roche" in url:
+            raise jw.Throttled("HTTP 429")
+        return json.dumps(WORKDAY_LIST)
+    boards = [("Roche", "workday", ROCHE), ("GSK", "workday", other)]
+    jobs, failures, cut = jw.collect(boards, lambda u: None, workers=1, post=post, keywords=["biology"])
+    assert cut == {"workday": 1} and len(jobs) == 2 and failures == []
+
+
+def test_greenhouse_eu_boards_are_read_through_the_one_greenhouse_api():
+    # boards-api.eu.greenhouse.io does not resolve; boards-api.greenhouse.io serves EU boards too (measured
+    # 2026-11-24 on "ebury"). Same host, so a 429 stops both, and guessing "greenhouse" already finds EU boards.
+    assert jw.board_url("greenhouse_eu", "ebury") == "https://boards-api.greenhouse.io/v1/boards/ebury/jobs?content=true"
+    assert jw.throttle_key("greenhouse_eu", "ebury") == jw.throttle_key("greenhouse", "acme") == "greenhouse"
+    assert "greenhouse_eu" in jw.NOT_GUESSED
+
+
+def test_board_detection_is_spread_over_runs():
+    # Re-checking every company without a board on the same day sent thousands of guesses at once and Workable
+    # and Personio answered 429 before the boards were read (live run, 2026-11-24). A run now detects at most
+    # `limit` companies: never-checked ones first, then the longest unchecked.
+    asked = []
+    def fetch(url):
+        asked.append(url)
+        return None
+    companies = [{"name": n} for n in ["New A", "New B", "Old", "Older", "Recent"]]
+    state = {"resolved": {"Old": {"ats": None, "checked": "2026-11-10"}, "Older": {"ats": None, "checked": "2026-11-01"},
+                          "Recent": {"ats": None, "checked": "2026-11-23"}}}
+    boards, notes = jw.resolve_boards(companies, state, date(2026, 11, 24), fetch, limit=3)
+    assert {n for n, v in state["resolved"].items() if v["checked"] == "2026-11-24"} == {"New A", "New B", "Older"}
+    assert state["resolved"]["Old"]["checked"] == "2026-11-10"
+    assert any("1 company waits" in n for n in notes)
+    assert jw.DETECT_PER_RUN == 25
+
+
+def test_a_name_that_does_not_resolve_is_a_network_problem_not_a_gone_board():
+    # Recruitee and Personio answer DNS for any company name (checked 2026-11-24 with a made-up name), so a lookup
+    # failure means the network is down. Treating it as "gone" pruned 125 live Recruitee boards in a run during
+    # which the machine's network dropped.
+    import socket, urllib.error
+    dns_down = urllib.error.URLError(socket.gaierror(8, "nodename nor servname provided, or not known"))
+    for ats in ("recruitee", "personio", "personio_com", "workable"):
+        assert not jw.board_is_gone(ats, dns_down)
+    assert jw.board_is_gone("recruitee", LookupError("recruitee board 'x' not found"))
+
+
+def test_greenhouse_boards_are_read_on_a_rotation_too():
+    # Greenhouse answered 429 after about 1,270 requests in three live runs (named, learned and discovered boards
+    # together), and EU boards, read last, were never reached. Both now have a budget that, with ~270 named and
+    # learned Greenhouse boards, stays under that.
+    boards = {f"{a}:{i}": {"ats": a, "slug": f"{a[:2]}{i}"} for a, n in (("greenhouse", 1000), ("greenhouse_eu", 500))
+              for i in range(n)}
+    todo, waiting = jw.plan_discovered(boards, jw.DISCOVERY_BUDGET, date(2026, 11, 24))
+    counts = {a: sum(1 for _, x, _ in todo if x == a) for a in ("greenhouse", "greenhouse_eu")}
+    assert counts == {"greenhouse": 600, "greenhouse_eu": 250} and waiting == {"greenhouse": 400, "greenhouse_eu": 250}
+
+
+# --------------------------------------------------------------------------- role details from the reading
+
+def test_reading_fills_the_role_details():
+    j = jw.apply_reading(read_job(), FULL)
+    assert (j.seniority, j.salary) == ("senior", "EUR 90.000 – 110.000 gross p.a.")
+    assert j.summary.startswith("Builds single-cell") and j.skills == ["Python", "scRNA-seq"]
+    kept = jw.apply_reading(read_job(["Remote, Europe"]), {**FULL, "where_kind": "us_canada"})
+    assert kept.verdict == "europe-remote" and kept.seniority == "senior"           # details apply even when the group is kept
+
+
+def test_an_old_saved_reading_still_applies():
+    state = {"readings": {"ashby:Acme:1": {**YES, "date": "2026-11-23"}}}             # six keys, no details
+    j = jw.Reader(state, None, cap=5, today=date(2026, 11, 24))(read_job(), new=False)
+    assert j.verdict == "europe-remote" and (j.seniority, j.salary, j.summary, j.skills) == ("", "", "", [])
+
+
+def test_ask_model_accepts_the_full_answer_and_asks_for_the_new_fields():
+    client = FakeClient(answer=FULL)
+    assert jw.ask_model(read_job(), client) == FULL
+    props = client.messages.calls[0]["output_config"]["format"]["schema"]["properties"]
+    assert {"seniority", "salary", "summary", "skills"} <= set(props)
+
+
+def test_unstated_seniority_is_stored_empty_and_a_full_reading_is_cached_whole():
+    assert jw.apply_reading(read_job(), {**FULL, "seniority": "unstated"}).seniority == ""
+    state = {"readings": {}}
+    jw.Reader(state, FakeClient(answer=FULL), cap=5, today=date(2026, 11, 24))(read_job(), new=True)
+    j = jw.Reader(state, None, cap=5, today=date(2026, 11, 25))(read_job(), new=False)
+    assert j.skills == ["Python", "scRNA-seq"]
+
+
+# --------------------------------------------------------------------------- fit to a profile
+
+PROFILE = {"profile": {"want": ["single[- ]cell", "scrna", "machine learning", r"c\+\+"], "avoid": ["sales", "wet[- ]lab"],
+                       "levels": ["mid", "senior", "staff_principal"]}}
+
+
+def fit_of(title, text="", seniority="", skills=(), strict=False):
+    j = jw.Job("c", "ashby", "1", title, ["Remote"], None, "u", text); j.seniority, j.skills = seniority, list(skills)
+    return jw.fit(j, jw.load_profile(PROFILE), strict)
+
+
+def test_fit_score_and_reasons():
+    assert fit_of("Senior Single-Cell Machine Learning Scientist", seniority="senior", strict=True) == \
+        (8, ["title match", "single-cell", "machine learning", "senior"])
+    assert fit_of("Data Scientist", text="You will use scRNA data and C++.", skills=["machine learning"]) == \
+        (3, ["scrna", "machine learning", "c++"])                                 # in the order of `want`, lower-cased
+    assert fit_of("Data Scientist", seniority="intern") == (-2, ["level: intern"])
+    assert fit_of("Sales Engineer, Single Cell") == (-1, ["single cell", "avoid: sales"])
+    assert fit_of("Data Scientist") == (0, [])
+    assert jw.load_profile({}) is None
+    with pytest.raises(ValueError, match=r"\[profile\] want.*c\+\+\("):
+        jw.load_profile({"profile": {"want": ["c++("]}})
+
+
+def test_fit_caps_and_ties():
+    many = "Single-cell scRNA Machine Learning C++ Scientist"
+    assert fit_of(many)[0] == 4                                                     # title points capped at +4
+    assert fit_of("Data Scientist", text="single cell, scRNA, machine learning, C++")[0] == 3
+
+
+FIT_ROLES = {"jobs": [
+    {"id": f"f{i}", "title": t, "location": "Remote, Europe", "isListed": True,
+     "jobUrl": f"https://jobs.ashbyhq.com/{slug}/f{i}", "descriptionPlain": "Build pipelines."}
+    for i, (t, slug) in enumerate([("Computational Biologist", "a"), ("Single-Cell Computational Biologist", "b"),
+                                   ("Computational Biologist, Sales Support", "c")])]}
+
+
+def fit_config(tmp_path, profile: bool):
+    cfg = tmp_path / "c.toml"
+    text = '[filters]\ninclude_titles = ["computational biolog"]\n'
+    if profile:
+        text += '[profile]\nwant = ["single[- ]cell"]\navoid = ["sales"]\nlevels = ["senior"]\n'
+    for name in ("Alpha", "Beta", "Gamma"):
+        text += f'[[company]]\nname = "{name}"\nats = "ashby"\nslug = "{name.lower()}"\n'
+    cfg.write_text(text)
+    return cfg
+
+
+def test_run_orders_each_group_by_fit_and_shows_why(tmp_path: Path):
+    # Alpha: plain title (fit 3), Beta: single-cell (5), Gamma: sales (0)
+    fetch = fake_fetch({("ashby", "alpha"): {"jobs": [FIT_ROLES["jobs"][0]]}, ("ashby", "beta"): {"jobs": [FIT_ROLES["jobs"][1]]},
+                        ("ashby", "gamma"): {"jobs": [FIT_ROLES["jobs"][2]]}})
+    report, _ = jw.run(fit_config(tmp_path, True), tmp_path / "s.json", None, True, fetch, today=date(2026, 11, 23))
+    order = [c for c in ("Beta", "Alpha", "Gamma")]
+    assert sorted(order, key=report.index) == ["Beta", "Alpha", "Gamma"]
+    assert "  - fit: 5 (title match, single-cell)" in report and "  - fit: 0 (title match, avoid: sales)" in report
+    lines = report.splitlines()
+    assert lines[lines.index("  - fit: 5 (title match, single-cell)") - 1].startswith("- **[Single-Cell")
+    report2, _ = jw.run(fit_config(tmp_path, False), tmp_path / "s2.json", None, True, fetch, today=date(2026, 11, 23))
+    assert sorted(["Alpha", "Beta", "Gamma"], key=report2.index) == ["Alpha", "Beta", "Gamma"] and "fit:" not in report2
+
+
+def test_report_shows_level_salary_and_a_cut_summary():
+    j = jw.apply_reading(read_job(["Remote, Europe"]), {**FULL, "seniority": "staff_principal",
+                                                        "summary": "Builds pipelines " + "and more pipelines " * 20})
+    lines = jw._verdict_groups([j], "##")
+    assert "  - role: staff principal · EUR 90.000 – 110.000 gross p.a." in lines
+    summary = next(l for l in lines if l.startswith("  - summary: "))
+    text = summary.removeprefix("  - summary: ")
+    assert len(text) <= 201 and text.endswith("…") and not text[:-1].endswith(" ")
+    assert jw.cut_words("short", 200) == "short"
+    plain = jw._verdict_groups([read_job(["Remote, Europe"])], "##")
+    assert not any(l.startswith(("  - role:", "  - summary:")) for l in plain)
+
+
+def test_profile_patterns_that_match_almost_anything_fail_at_start():
+    with pytest.raises(ValueError, match=r"\[profile\] want entry 'c\+\+'.*c\\\\\+\\\\\+"):
+        jw.load_profile({"profile": {"want": ["c++"]}})           # possessive quantifier since Python 3.11: matches "c"
+    with pytest.raises(ValueError, match=r"\[profile\] avoid entry 'x\*'"):
+        jw.load_profile({"profile": {"avoid": ["x*"]}})           # matches the empty string
+    assert jw.load_profile({"profile": {"want": [r"c\+\+", "r&d"]}}).want[0].search("C++ developer")
+
+
+def test_student_roles_are_not_penalised_for_their_level(tmp_path: Path):
+    profile = jw.load_profile(PROFILE)
+    intern = jw.Job("c", "ashby", "1", "Single-cell Intern", ["Remote"], None, "u", "x"); intern.seniority = "intern"
+    assert jw.fit(intern, profile, strict=False, levels=False) == (2, ["single-cell"])
+    assert jw.fit(intern, profile, strict=False) == (0, ["single-cell", "level: intern"])
+
+
+# --------------------------------------------------------------------------- digest
+
+def djob(title="Computational Biologist", company="Proxima", verdict="europe-remote", **kw):
+    j = jw.Job(company, "ashby", title, title, ["Remote"], None, "https://example.com/" + title.replace(" ", "-"), "x")
+    j.verdict = verdict
+    for k, v in kw.items(): setattr(j, k, v)
+    return j
+
+
+def test_digest_lines_are_short_and_complete():
+    full = djob(where="anywhere", seniority="staff_principal", salary="EUR 90–110k", fit=8, verify="check it",
+                summary="Builds single-cell analysis pipelines for a drug discovery team.")
+    assert jw._digest_line(full) == [
+        "- **[Computational Biologist](https://example.com/Computational-Biologist)** · Proxima · anywhere · staff principal · EUR 90–110k · fit 8 ⚠ check",
+        "  Builds single-cell analysis pipelines for a drug discovery team."]
+    assert jw._digest_line(djob(company="Cradle")) == ["- **[Computational Biologist](https://example.com/Computational-Biologist)** · Cradle · Remote"]
+    assert "fit" not in " ".join(jw._digest_line(full, public=True))
+    assert jw._md("C++ [Senior] | R&D_lead *new*") == r"C++ \[Senior\] \| R&D\_lead \*new\*"
+
+
+def test_digest_groups_order_counts_and_no_why_lines():
+    jobs = [djob("A", verdict="us-remote"), djob("B"), djob("C", verdict="remote-unclear", reasons=["scope: none"])]
+    d = jw.render_digest(jobs, date(2026, 11, 24))
+    heads = [l for l in d.splitlines() if l.startswith("## ")]
+    assert heads == ["## Remote, with a Europe signal", "## Remote, region unclear (ask the recruiter)", "## Remote, US or Canada"]
+    assert d.splitlines()[0] == "# jobwatch, 2026-11-24" and "2 new roles" in d.splitlines()[1] and "3 in all" in d.splitlines()[1]
+    assert "why" not in d and "scope" not in d
+
+
+def test_digest_is_cut_between_roles_and_says_so():
+    jobs = [djob(f"Role {i}", summary="x" * 150) for i in range(400)]
+    d = jw.render_digest(jobs, date(2026, 11, 24), limit=5000)
+    assert len(d) <= 5000 and d.rstrip().splitlines()[-1].startswith("…and ") and "full report" in d
+    assert all(l.startswith(("#", "- **[", "  ", "…")) or not l or l[0].isdigit() for l in d.splitlines())
+
+
+def test_public_digest_keeps_only_its_groups_and_public_wording():
+    jobs = [djob("A", verdict="us-remote"), djob("B", verify="rules and model disagree; check the posting", fit=5)]
+    d = jw.render_digest(jobs, date(2026, 11, 24), title="Remote AI-bio roles open to Europe", groups=["europe-remote"],
+                         students=[djob("S")], broad=[djob("X")], public=True)
+    assert d.startswith("# Remote AI-bio roles open to Europe, 2026-11-24") and "US or Canada" not in d
+    assert "fit" not in d and "model" not in d and "Student" not in d and "Broader" not in d and "⚠ check" in d
+    assert "No new roles" in jw.render_digest([], date(2026, 11, 24), groups=["europe-remote"], public=True)
+
+
+def test_digest_escapes_markdown_and_keeps_short_cuts():
+    line = jw._digest_line(djob("ML [Senior] *new*", company="R_D | Co", locations=["Remote; " * 20]))[0]
+    assert r"**[ML \[Senior\] \*new\*](" in line and r"R\_D \| Co" in line
+    assert len(jw.cut_words("a" * 250)) == 200 and jw.cut_words("a" * 250).endswith("…")
+
+
+def test_run_writes_the_digest_and_the_public_digest(tmp_path: Path, capsys):
+    roles = [("e", "Remote, Europe"), ("u", "Remote"), ("g", "Remote, Germany"), ("s", "Remote - US")]
+    ashby = {"jobs": [{"id": i, "title": f"Computational Biologist {i}", "location": loc, "isListed": True,
+                       "jobUrl": f"https://jobs.ashbyhq.com/acme/{i}", "descriptionPlain": "Build pipelines."}
+                      for i, loc in roles]}
+    cfg = tmp_path / "c.toml"
+    base = ('[filters]\ninclude_titles = ["computational biolog"]\n'
+            '[[company]]\nname = "Acme"\nats = "ashby"\nslug = "acme"\n')
+    cfg.write_text(base + '[public_digest]\ntitle = "Remote AI-bio roles open to Europe"\ngroups = ["europe-remote"]\n')
+    fetch = fake_fetch({("ashby", "acme"): ashby})
+    report, n = jw.run(cfg, tmp_path / "s.json", tmp_path / "report.md", False, fetch, today=date(2026, 11, 24),
+                       digest_out=tmp_path / "digest.md", public_out=tmp_path / "public.md")
+    digest, public = (tmp_path / "digest.md").read_text(), (tmp_path / "public.md").read_text()
+    assert "why:" in report and "why" not in digest
+    assert digest.count("- **[") == 4 and public.count("- **[") == 1
+    assert public.startswith("# Remote AI-bio roles open to Europe, 2026-11-24")
+    cfg.write_text(base)                                                         # no [public_digest]: nothing written
+    jw.run(cfg, tmp_path / "s2.json", None, False, fetch, today=date(2026, 11, 24),
+           digest_out=tmp_path / "d2.md", public_out=tmp_path / "p2.md")
+    assert (tmp_path / "d2.md").exists() and not (tmp_path / "p2.md").exists()
+    assert "[public_digest]" in capsys.readouterr().out
+
+
+def test_public_digest_with_groups_outside_notify_does_not_crash():
+    d = jw.render_digest([djob("A", verdict="us-remote")], date(2026, 11, 24), groups=["us-remote"], public=True)
+    assert "- **[A]" in d
+
+
+def test_public_digest_headings_and_lines_hold_nothing_internal():
+    jobs = [djob("A", verdict="europe-partial", summary="Model paraphrase of the role.")]
+    d = jw.render_digest(jobs, date(2026, 11, 24), groups=["europe-partial"], public=True)
+    assert "## Remote, several European countries listed" in d
+    assert "verify" not in d and "Czechia" not in d and "paraphrase" not in d
+
+
+def test_digest_orders_each_group_like_the_report():
+    jobs = [djob("Low", company="Zeta", fit=1), djob("High", company="Alpha", fit=9), djob("Mid", company="Beta", fit=9),
+            djob("G", company="A", verdict="country-remote", where="Germany", fit=9),
+            djob("F", company="B", verdict="country-remote", where="France", fit=1)]
+    lines = [l for l in jw.render_digest(jobs, date(2026, 11, 24)).splitlines() if l.startswith("- **[")]
+    assert [l.split("[")[1].split("]")[0] for l in lines] == ["High", "Mid", "Low", "F", "G"]
+
+
+def test_digest_count_includes_new_student_and_broad_roles():
+    d = jw.render_digest([], date(2026, 11, 24), students=[djob("S", verdict="europe-onsite")],
+                         broad=[djob("B", verdict="us-remote")])
+    assert d.splitlines()[1] == "1 new role, 2 in all."
+
+
+# --------------------------------------------------------------------------- digest polish
+
+def test_digest_header_is_one_short_line():
+    jobs = [djob("A", verdict="us-remote"), djob("B"), djob("C", verdict="remote-unclear")]
+    assert jw.render_digest(jobs, date(2026, 11, 24)).splitlines()[1] == "2 new roles, 3 in all."
+    one = jw.render_digest([djob("B")], date(2026, 11, 24), students=[djob("S")])
+    assert one.splitlines()[1] == "2 new roles, 2 in all."
+    assert jw.render_digest([djob("B")], date(2026, 11, 24)).splitlines()[1] == "1 new role, 1 in all."
+
+
+def test_discovered_boards_show_the_name_the_board_gives():
+    # A discovered board is known only by its slug ("pfm"); the board itself names the company. The name used in
+    # saved state (job.company) stays the slug, so nothing already seen or read looks new.
+    gh = {"jobs": [{**GREENHOUSE["jobs"][1], "company_name": "Precision for Medicine"}]}
+    j = jw.parse_greenhouse("pfm", gh, "greenhouse", "pfm")[0]
+    assert (j.company, j.shown) == ("pfm", "Precision for Medicine")
+    assert jw.parse_greenhouse("Acme Bio", gh, "greenhouse", "pfm")[0].shown == "Acme Bio"     # a name you chose stays
+    assert jw.parse_workable("acme-w", {**WORKABLE, "name": "Acme Robotics"}, "workable", "acme-w")[0].shown == "Acme Robotics"
+    rc = {"offers": [{**RECRUITEE["offers"][0], "company_name": "Accso – Accelerated Solutions GmbH"}]}
+    assert jw.parse_recruitee("accso", rc, "recruitee", "accso")[0].shown == "Accso – Accelerated Solutions GmbH"
+    assert jw.parse_lever("brillio-2", LEVER, "lever", "brillio-2")[0].shown == "brillio-2"   # Lever gives no name
+    j.verdict = "europe-remote"
+    assert " · Precision for Medicine · " in jw._digest_line(j)[0]
+    assert ", Precision for Medicine · " in "\n".join(jw._verdict_groups([j], "##"))
+
+
+def test_the_same_posting_on_two_boards_is_listed_once(tmp_path: Path):
+    # Two related companies posted the identical role (same title, places and 9,741-character text) on two boards.
+    text = "Principal Biostatistician leading statistical work on oncology trials. " * 10
+    def board(i):
+        return {"jobs": [{"id": i, "title": "Principal Biostatistician", "location": "Remote, Poland", "isListed": True,
+                          "jobUrl": f"https://jobs.ashbyhq.com/b{i}/{i}", "descriptionPlain": text}]}
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["biostatistician"]\n'
+                   '[[company]]\nname = "Precision for Medicine"\nats = "ashby"\nslug = "b1"\n'
+                   '[[company]]\nname = "Precision Medicine Group"\nats = "ashby"\nslug = "b2"\n')
+    fetch = fake_fetch({("ashby", "b1"): board(1), ("ashby", "b2"): board(2)})
+    report, n = jw.run(cfg, tmp_path / "s.json", tmp_path / "r.md", False, fetch, today=date(2026, 11, 24),
+                       digest_out=tmp_path / "d.md")
+    assert report.count("Principal Biostatistician") == 1 and (tmp_path / "d.md").read_text().count("- **[") == 1
+    # Short or empty descriptions are not proof of the same posting.
+    short = {("ashby", "b1"): {"jobs": [{**board(1)["jobs"][0], "descriptionPlain": "Join us."}]},
+             ("ashby", "b2"): {"jobs": [{**board(2)["jobs"][0], "descriptionPlain": "Join us."}]}}
+    report, n = jw.run(cfg, tmp_path / "s2.json", None, False, fake_fetch(short), today=date(2026, 11, 24))
+    assert report.count("Principal Biostatistician") == 2
+
+
+def test_digest_cut_line_says_role_for_one():
+    jobs = [djob(f"Role {i}", summary="x" * 150) for i in range(30)]
+    full = jw.render_digest(jobs, date(2026, 11, 24))
+    d = jw.render_digest(jobs, date(2026, 11, 24), limit=len(full) - 10)
+    assert d.rstrip().splitlines()[-1] == "…and 1 more role; the full report is attached to the workflow run."
+
+
+def test_ashby_boards_known_by_slug_get_their_name_once():
+    # Ashby's board API gives no company name; its job-board page asks organizationFromHostedJobsPageName.
+    asked = []
+    def post(url, body):
+        asked.append(body["variables"]["organizationHostedJobsPageName"])
+        if "ApiOrganizationFromHostedJobsPageName" not in url:
+            return None
+        return json.dumps({"data": {"organization": {"name": {"sandboxaq": "SandboxAQ"}.get(asked[-1])}}})
+    def ajob(company, slug):
+        j = jw.Job(company, "ashby", "1", "t", ["Remote"], None, "u", "x")
+        j.slug = slug
+        return j
+    jobs = [ajob("sandboxaq", "sandboxaq"), ajob("sandboxaq", "sandboxaq"), ajob("Acme Bio", "acme"), ajob("gone", "gone")]
+    names = {}
+    assert jw.name_boards(jobs, names, post) == 2                           # one request per board, never for named ones
+    assert [j.shown for j in jobs] == ["SandboxAQ", "SandboxAQ", "Acme Bio", "gone"] and names == {"ashby:sandboxaq": "SandboxAQ", "ashby:gone": ""}
+    asked.clear()
+    later = [ajob("sandboxaq", "sandboxaq")]
+    assert jw.name_boards(later, names, post, limit=0) == 0 and later[0].shown == "SandboxAQ" and asked == []
+    def throttled(url, body):
+        raise jw.Throttled("HTTP 429")
+    assert jw.name_boards([ajob("x", "x"), ajob("y", "y")], {}, throttled, workers=1) == 1   # stops at the first 429
+
+
+def test_a_hidden_duplicate_counts_as_seen_with_the_one_shown(tmp_path: Path):
+    # Review finding: only the copy shown was marked seen, so the hidden copy came back as new when its board was
+    # read alone later (rotation), and the shown copy came back when a board read later won the tie.
+    text = "Principal Biostatistician leading statistical work on oncology trials. " * 10
+    def board(i):
+        return {"jobs": [{"id": i, "title": "Principal Biostatistician", "location": "Remote, Europe", "isListed": True,
+                          "jobUrl": f"https://jobs.ashbyhq.com/b{i}/{i}", "descriptionPlain": text}]}
+    fetch = fake_fetch({("ashby", "b1"): board(1), ("ashby", "b2"): board(2)})
+    head = '[filters]\ninclude_titles = ["biostatistician"]\n'
+    one = '[[company]]\nname = "Precision for Medicine"\nats = "ashby"\nslug = "b1"\n'
+    two = '[[company]]\nname = "Precision Medicine Group"\nats = "ashby"\nslug = "b2"\n'
+    cfg, state = tmp_path / "c.toml", tmp_path / "s.json"
+    cfg.write_text(head + one + two)
+    assert jw.run(cfg, state, None, False, fetch, today=date(2026, 11, 24))[1] == 1
+    cfg.write_text(head + two)                                                    # only the hidden copy's board
+    assert jw.run(cfg, state, None, False, fetch, today=date(2026, 11, 25))[1] == 0
+    state2 = tmp_path / "s2.json"
+    jw.run(cfg, state2, None, False, fetch, today=date(2026, 11, 24))             # b2's copy seen first
+    cfg.write_text(head + one + two)                                              # now b1's copy is the one shown
+    assert jw.run(cfg, state2, None, False, fetch, today=date(2026, 11, 25))[1] == 0
+
+
+def test_an_ashby_board_without_a_name_is_asked_once():
+    asked = []
+    def post(url, body):
+        asked.append(body["variables"]["organizationHostedJobsPageName"])
+        return json.dumps({"data": {"organization": None}})
+    j = jw.Job("nameless", "ashby", "1", "t", ["Remote"], None, "u", "x")
+    j.slug = "nameless"
+    names = {}
+    assert jw.name_boards([j], names, post) == 1 and names == {"ashby:nameless": ""} and j.shown == "nameless"
+    assert jw.name_boards([j], names, post) == 0 and asked == ["nameless"]
+    def broken(url, body):
+        raise OSError("connection reset")
+    names = {}
+    jw.name_boards([j], names, broken)
+    assert names == {}                                                             # a failed request is asked again
+
+
+# --------------------------------------------------------------------------- Phenom
+
+PHENOM = "careers.example.com/global/en"
+
+
+def phenom_page(ddo: dict) -> str:
+    """A Phenom page as served: the data sits in a script as `phApp.ddo = {...};`."""
+    return ("<html><script>var phApp = phApp || {}; phApp.ddo = " + json.dumps(ddo)
+            + "; phApp.experimentData = {};</script></html>")
+
+
+def phenom_search(jobs, total=None):
+    return phenom_page({"eagerLoadRefineSearch": {"status": 200, "hits": len(jobs), "totalHits": total or len(jobs),
+                                                  "data": {"jobs": jobs}}})
+
+
+PHENOM_JOBS = [
+    {"jobId": "94139", "title": "Computational Biologist", "postedDate": "2026-11-20T00:00:00.000+0000",
+     "location": "N/A, N/A, Spain", "multi_location_array": [{"location": "N/A, N/A, Spain"}, {"location": "Remote, Germany"}],
+     "descriptionTeaser": "We are hiring"},
+    {"jobId": "305714", "title": "Praktikant (m/w/d)", "location": "Darmstadt, Hessen, Germany"},
+]
+
+
+def test_phenom_search_dedupes_across_keywords_and_cleans_places():
+    pages = {"bioinformatics": phenom_search(PHENOM_JOBS), "single%20cell": phenom_search(PHENOM_JOBS[:1])}
+    asked = []
+    def fetch(url):
+        asked.append(url)
+        return pages.get(url.split("keywords=")[1].split("&")[0])
+    jobs = jw.fetch_board("Merck KGaA", "phenom", PHENOM, fetch, keywords=["bioinformatics", "single cell"])
+    assert [j.title for j in jobs] == ["Computational Biologist", "Praktikant (m/w/d)"]
+    j = jobs[0]
+    assert (j.ats, j.id, j.slug, j.posted, j.text) == ("phenom", "94139", PHENOM, "2026-11-20", "")
+    assert j.locations == ["Spain", "Remote, Germany"] and j.url == "https://careers.example.com/global/en/job/94139"
+    assert asked[0] == "https://careers.example.com/global/en/search-results?keywords=bioinformatics"
+
+
+def test_phenom_pages_only_while_the_search_holds():
+    # A second page that ignores the keyword (seen live: 13 hits on page one, 915 on page two) ends the search.
+    page1 = phenom_search([{"jobId": str(i), "title": f"Role {i}", "location": "Basel, Switzerland"} for i in range(10)], total=13)
+    page2 = phenom_search([{"jobId": "x", "title": "Manager- A2R Finance", "location": "Seoul"}] * 10, total=915)
+    fetch = lambda url: page2 if "from=10" in url else page1
+    jobs = jw.fetch_board("Merck KGaA", "phenom", PHENOM, fetch, keywords=["bioinformatics"])
+    assert len(jobs) == 10 and "Manager- A2R Finance" not in {j.title for j in jobs}
+
+
+def test_phenom_site_that_is_not_there():
+    for body in (None, "<html>a different careers site</html>"):
+        with pytest.raises(LookupError):
+            jw.fetch_board("X", "phenom", PHENOM, lambda url: body, keywords=["biology"])
+    assert jw.throttle_key("phenom", PHENOM) == "careers.example.com"
+
+
+def test_phenom_detail_fills_the_description():
+    j = jw.fetch_board("Merck KGaA", "phenom", PHENOM, lambda url: phenom_search(PHENOM_JOBS[:1]), keywords=["b"])[0]
+    detail = phenom_page({"jobDetail": {"data": {"job": {
+        "description": "<p>Remote from anywhere in Europe.</p>", "multi_location": [{"location": "Remote, Germany"}]}}}})
+    jw.fill_phenom(j, lambda url: detail if url == j.url else None)
+    assert j.text == "Remote from anywhere in Europe." and j.locations == ["Remote, Germany"]
+    with pytest.raises(LookupError):
+        jw.fill_phenom(j, lambda url: None)
+
+
+def test_run_reads_phenom_details_for_matching_new_roles(tmp_path: Path):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["computational biolog"]\n[workday]\nkeywords = ["biology"]\n'
+                   f'[[company]]\nname = "Merck KGaA"\nats = "phenom"\nslug = "{PHENOM}"\n')
+    detail = phenom_page({"jobDetail": {"data": {"job": {"description": "<p>Remote from anywhere in Europe.</p>"}}}})
+    gets = []
+    def fetch(url):
+        gets.append(url)
+        return phenom_search(PHENOM_JOBS) if "search-results" in url else detail
+    report, n = jw.run(cfg, tmp_path / "s.json", None, False, fetch, today=date(2026, 11, 24))
+    assert "Computational Biologist" in report and "Merck KGaA" in report and "Europe" in report
+    assert [u for u in gets if "/job/" in u] == ["https://careers.example.com/global/en/job/94139"]

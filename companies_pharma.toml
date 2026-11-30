@@ -1,0 +1,90 @@
+# Large pharma and life-science companies whose careers sites run on Workday or Phenom. Each site was checked
+# with a real search (Workday on 2026-11-23, Phenom on 2026-11-24); companies not covered are listed in
+# docs/coverage-notes.md.
+# Workday: the slug is {host}/{tenant}/{site}, from the careers address https://{host}/{site}.
+# Phenom: the slug is {host}/{locale path}, from the careers address https://{host}/{locale path}/search-results.
+
+[[company]]
+name = "Roche"
+ats = "workday"
+slug = "roche.wd3.myworkdayjobs.com/roche/roche-ext"
+
+[[company]]
+name = "AstraZeneca"
+ats = "workday"
+slug = "astrazeneca.wd3.myworkdayjobs.com/astrazeneca/Careers"
+
+[[company]]
+name = "GSK"
+ats = "workday"
+slug = "gsk.wd5.myworkdayjobs.com/gsk/GSKCareers"
+
+[[company]]
+name = "Novartis"
+ats = "workday"
+slug = "novartis.wd3.myworkdayjobs.com/novartis/Novartis_Careers"
+
+[[company]]
+name = "Sanofi"
+ats = "workday"
+slug = "sanofi.wd3.myworkdayjobs.com/sanofi/SanofiCareers"
+
+[[company]]
+name = "Pfizer"
+ats = "workday"
+slug = "pfizer.wd1.myworkdayjobs.com/pfizer/PfizerCareers"
+
+[[company]]
+name = "Johnson & Johnson"
+ats = "workday"
+slug = "jj.wd5.myworkdayjobs.com/jj/JJ"
+
+[[company]]
+name = "Bristol Myers Squibb"
+ats = "workday"
+slug = "bristolmyerssquibb.wd5.myworkdayjobs.com/bristolmyerssquibb/BMS"
+
+[[company]]
+name = "Amgen"
+ats = "workday"
+slug = "amgen.wd1.myworkdayjobs.com/amgen/Careers"
+
+[[company]]
+name = "Gilead"
+ats = "workday"
+slug = "gilead.wd1.myworkdayjobs.com/gilead/gileadcareers"
+
+[[company]]
+name = "Regeneron"
+ats = "workday"
+slug = "regeneron.wd1.myworkdayjobs.com/regeneron/Careers"
+
+[[company]]
+name = "Illumina"
+ats = "workday"
+slug = "illumina.wd1.myworkdayjobs.com/illumina/illumina-careers"
+
+[[company]]
+name = "Thermo Fisher"
+ats = "workday"
+slug = "thermofisher.wd5.myworkdayjobs.com/thermofisher/ThermoFisherCareers"
+
+[[company]]
+name = "Genmab"
+ats = "workday"
+slug = "genmab.wd3.myworkdayjobs.com/genmab/Genmab_Careers_Site"
+
+[[company]]
+name = "Eli Lilly"
+ats = "phenom"
+slug = "careers.lilly.com/us/en"
+
+[[company]]
+name = "Merck KGaA"
+ats = "phenom"
+slug = "careers.merckgroup.com/global/en"
+
+[[company]]
+name = "UCB"
+ats = "phenom"
+slug = "careers.ucb.com/global/en"
