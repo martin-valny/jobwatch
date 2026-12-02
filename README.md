@@ -66,6 +66,13 @@ python jobwatch.py run --out report.md --digest digest.md --public-digest public
   scores, no summaries (they are the model's words, not the posting's), no student or broader sections, and a
   plain `⚠ check` instead of any internal note. It is only written,
   never posted; publishing it is a separate decision. Without a `[public_digest]` block it is not written.
+- `--json jobs.json` writes every role found, for the website: the strict and broader title matches and the
+  student roles, before your own filters, so US-only roles are there too. Each role is placed without your
+  `[home]` (a role naming only Czechia is "specific countries"), carries the words its placement rests on, and
+  has the date jobwatch first saw it (kept in the state file for 60 days after the role disappears). With
+  `--json-previous` (the list published the day before), roles on boards not read this run (rotation,
+  throttling, a network error) stay listed for up to 14 days after they were last seen. Fit scores,
+  profile matches and internal notes are left out.
 
 ```markdown
 # jobwatch, 2026-11-24
@@ -79,6 +86,29 @@ python jobwatch.py run --out report.md --digest digest.md --public-digest public
 ## Remote, limited to one or two other countries
 - **[Data Scientist](https://…)** · Bluefish · Germany
 ```
+
+## Website
+
+`site/` is a small React + TypeScript app (Vite) that shows every role in `jobs.json`, US-only ones included,
+for anyone looking for remote work in the field. A map legend filters roles by where they can be done from
+(worldwide, Europe-wide, specific countries, US & Canada, elsewhere, unclear); a role opens in place with a
+summary, the words in the posting its placement rests on, and the link to apply. Placement there never depends
+on your `[home]`. Visitors' filters and their last visit stay in their own browser.
+
+The daily workflow builds the site after the run and deploys it to GitHub Pages with that day's `jobs.json`; a
+failed build or deploy does not affect the run. `.github/workflows/site.yml` redeploys when only `site/`
+changes, reusing the roles already published. One-time setup: repo **Settings → Pages → Source: GitHub
+Actions**.
+
+```bash
+cd site
+npm install
+npm run dev          # http://localhost:5173, with synthetic sample roles (public/jobs.sample.json)
+npx vitest --run     # the site's tests
+```
+
+To see real roles locally, copy a `jobs.json` written by `python jobwatch.py run --json jobs.json` into
+`site/public/`.
 
 ## Adding companies
 

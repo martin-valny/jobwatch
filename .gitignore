@@ -6,3 +6,12 @@ __pycache__/
 eval/results/
 digest.md
 public.md
+
+# impeccable design plugin: local scratch (decision pages, mockups, detector cache and its local ignores)
+.impeccable/hook.cache.json
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/config.json
+
+# the website data written by `run --json`
+jobs.json

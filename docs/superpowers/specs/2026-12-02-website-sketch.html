@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>jobwatch · atlas legend</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--ground:#fbfbf9;--ink:#1d2b36;--ink2:#4f5d68;--sea:#dfe8ec;--land:#c9d1cc;--hit:#3f7f9e;--line:#dcdfe0}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1440px;height:900px;overflow:hidden;background:var(--ground);color:var(--ink);font:16px/1.45 "Source Sans 3",sans-serif}
+  header{display:flex;align-items:center;gap:32px;padding:16px 64px;background:var(--ink);color:#fff}
+  .brand{font-weight:700;font-size:21px}
+  nav{display:flex;gap:26px;color:#c9d3da} nav b{color:#fff;font-weight:600}
+  .upd{margin-left:auto;font-size:14px;color:#c9d3da}
+  .wrap{padding:24px 64px 0}
+  h1{font-size:32px;font-weight:700;letter-spacing:-.01em}
+  .sub{color:var(--ink2);margin-top:4px}
+  .legend{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:18px}
+  .lg{border:1px solid var(--line);background:#fff;padding:10px;border-radius:4px}
+  .lg.on{border:2px solid var(--hit)}
+  .map{height:54px;background:var(--sea);position:relative;border-radius:2px;overflow:hidden}
+  .map i{position:absolute;background:var(--land);border-radius:40%}
+  .map i.h{background:var(--hit)}
+  .lg b{display:block;margin-top:8px;font-weight:600} .lg span{font-size:14px;color:var(--ink2)}
+  .tools{display:flex;gap:12px;align-items:center;margin-top:16px}
+  .tools input{width:420px;height:40px;border:1px solid #b9c2c8;border-radius:4px;padding:0 12px;font:16px "Source Sans 3",sans-serif;background:#fff}
+  .seg{display:flex;border:1px solid #b9c2c8;border-radius:4px;overflow:hidden;background:#fff} .seg span{padding:8px 14px;font-weight:600;color:var(--ink2)} .seg .on{background:var(--ink);color:#fff}
+  table{width:100%;margin-top:10px;border-collapse:collapse;background:#fff}
+  th{text-align:left;font-size:13px;font-weight:600;color:var(--ink2);padding:9px 12px;border-bottom:1.5px solid var(--ink)}
+  td{padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td.t{font-weight:600} td.c,td.d{color:var(--ink2)} .new{font-size:12px;font-weight:700;color:var(--hit);margin-left:8px}
+  .sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--hit)}
+  tr.det td{white-space:normal;padding:4px 12px 16px}
+  .det-grid{display:flex;gap:18px} .det-grid .map{width:170px;height:80px;flex:none}
+  .why{color:var(--ink2);margin-top:4px} .why q{color:var(--ink)}
+  .apply{display:inline-block;margin-top:10px;background:var(--ink);color:#fff;padding:8px 16px;border-radius:4px;font-weight:600}
+</style></head><body>
+<header><span class="brand">jobwatch</span><nav><b>Roles</b><span>How it works</span><span>Accuracy</span><span>GitHub</span></nav><span class="upd">Updated 2 Dec, 05:41 UTC · 9,859 job boards read</span></header>
+<div class="wrap">
+  <h1>Remote roles in computational biology</h1>
+  <p class="sub">132 roles today. Pick the areas you can work from.</p>
+  <div class="legend">
+    <div class="lg on"><div class="map"><i class="h" style="left:6%;top:18%;width:26%;height:46%"></i><i class="h" style="left:44%;top:12%;width:14%;height:30%"></i><i class="h" style="left:46%;top:44%;width:14%;height:40%"></i><i class="h" style="left:62%;top:14%;width:28%;height:44%"></i></div><b>Worldwide</b><span>8 roles</span></div>
+    <div class="lg on"><div class="map"><i style="left:6%;top:18%;width:26%;height:46%"></i><i class="h" style="left:44%;top:12%;width:14%;height:30%"></i><i style="left:46%;top:44%;width:14%;height:40%"></i><i style="left:62%;top:14%;width:28%;height:44%"></i></div><b>Europe</b><span>12 roles</span></div>
+    <div class="lg"><div class="map"><i class="h" style="left:6%;top:18%;width:26%;height:46%"></i><i style="left:44%;top:12%;width:14%;height:30%"></i><i style="left:46%;top:44%;width:14%;height:40%"></i><i style="left:62%;top:14%;width:28%;height:44%"></i></div><b>US &amp; Canada</b><span>58 roles</span></div>
+    <div class="lg"><div class="map"><i style="left:6%;top:18%;width:26%;height:46%"></i><i style="left:44%;top:12%;width:14%;height:30%"></i><i style="left:46%;top:44%;width:14%;height:40%"></i><i style="left:62%;top:14%;width:28%;height:44%"></i><i class="h" style="left:49%;top:22%;width:4%;height:8%"></i></div><b>One country</b><span>16 roles</span></div>
+    <div class="lg"><div class="map"><i style="left:6%;top:18%;width:26%;height:46%"></i><i style="left:44%;top:12%;width:14%;height:30%"></i><i class="h" style="left:46%;top:44%;width:14%;height:40%"></i><i class="h" style="left:62%;top:14%;width:28%;height:44%"></i></div><b>Elsewhere</b><span>11 roles</span></div>
+    <div class="lg"><div class="map" style="background:repeating-linear-gradient(45deg,var(--sea) 0 6px,#cfd8dc 6px 7px)"></div><b>Unclear</b><span>27 roles</span></div>
+  </div>
+  <div class="tools"><input placeholder="Search titles and companies"><div class="seg"><span class="on">New · 32</span><span>All</span></div></div>
+  <table>
+    <tr><th>Role</th><th>Company</th><th>Where</th><th>Posted</th></tr>
+    <tr><td class="t">Computational Biologist<span class="new">NEW</span></td><td class="c">Bio</td><td><i class="sw"></i>Worldwide</td><td class="d">1 Dec</td></tr>
+    <tr><td class="t">Data Scientist, Product Analytics<span class="new">NEW</span></td><td class="c">ElevenLabs</td><td><i class="sw"></i>Europe</td><td class="d">1 Dec</td></tr>
+    <tr class="det"><td colspan="4"><div class="det-grid"><div class="map"><i style="left:6%;top:18%;width:26%;height:46%"></i><i class="h" style="left:44%;top:12%;width:14%;height:30%"></i><i style="left:46%;top:44%;width:14%;height:40%"></i><i style="left:62%;top:14%;width:28%;height:44%"></i></div>
+      <div>Analyses how people use the voice platform and designs the experiments behind product decisions.
+      <div class="why">Europe, because the posting says: <q>This role is remote-first, so it can be executed from anywhere in Europe.</q></div>
+      <span class="apply">Apply on ElevenLabs ↗</span></div></div></td></tr>
+    <tr><td class="t">Senior Data Scientist<span class="new">NEW</span></td><td class="c">Wrike</td><td><i class="sw"></i>Europe</td><td class="d">30 Nov</td></tr>
+    <tr><td class="t">AI Biologist, Neuroscience<span class="new">NEW</span></td><td class="c">TwentyTwo</td><td><i class="sw"></i>Worldwide</td><td class="d">30 Nov</td></tr>
+  </table>
+</div>
+</body></html>
