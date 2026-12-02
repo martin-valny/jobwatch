@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "src/styles.css"
+        ],
+        "createdAt": "2026-12-02T14:48:03.047Z",
+        "reason": "agent: owner named Linear as the visual reference; Inter is Linear's own face"
+      }
+    ]
+  }
+}

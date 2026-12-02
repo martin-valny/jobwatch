@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { DotMap } from "../map/DotMap";
 import { dotGroups } from "../map/dots";
 import { shortDate, webUrl, whereWords } from "../format";
+import { GroupGlyph } from "./GroupGlyph";
 import type { Role } from "../types";
 
 interface Props {
@@ -9,7 +10,22 @@ interface Props {
   onClose: () => void;
 }
 
-/** The role, opened beside the list (full screen on a phone). */
+/** "ABOUT PROXIMA Proxima (formerly …" → "Proxima (formerly …": a posting's shouted company header is not news. */
+export function trimBoilerplate(text: string): string {
+  return text.replace(/^ABOUT\s+(?:[A-Z0-9&.'’-]+\s+)*(?=[A-Z][a-z])/, "");
+}
+
+/** The evidence with every quoted passage marked, so the deciding words stand out. */
+function Evidence({ text }: { text: string }) {
+  const parts = text.split(/(“[^”]+”)/g).filter(Boolean);
+  return (
+    <p className="evidence">
+      {parts.map((p, i) => (p.startsWith("“") ? <q key={i}><mark>{p.slice(1, -1)}</mark></q> : <span key={i}>{p}</span>))}
+    </p>
+  );
+}
+
+/** The role, opened beside the list (full screen on a phone): where it can be done from and why, first. */
 export function RolePanel({ role, onClose }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -30,29 +46,26 @@ export function RolePanel({ role, onClose }: Props) {
     else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
   };
   const where = whereWords(role);
-  const text = role.summary || role.excerpt;
+  const text = trimBoilerplate(role.summary || role.excerpt);
   const posted = shortDate(role.posted);
   const link = webUrl(role.url);
+  const lit = useMemo(() => dotGroups(role.groups, role.countries), [role.groups, role.countries]);
   return (
     <aside ref={panel} className="panel" role="dialog" aria-labelledby="panel-title" aria-modal={sheet || undefined}
       onKeyDown={trap}>
       <div className="panel-head">
-        <span className={`gdot g-${role.groups[0] ?? "unclear"}`} aria-hidden="true" />
-        <span className="panel-where">{where}</span>
+        <span className="panel-company">{role.company}</span>
         <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
         </button>
       </div>
       <h2 id="panel-title" ref={heading} tabIndex={-1}>{role.title}</h2>
-      <p className="panel-company">{role.company}</p>
-      <DotMap className="panel-map" lit={dotGroups(role.groups, role.countries)} title={`Map: ${where}`} />
+      <section className="verdict" aria-label="Where it can be done from">
+        <p className="verdict-line"><GroupGlyph group={role.groups[0] ?? "unclear"} />{where}</p>
+        {role.evidence && <Evidence text={role.evidence} />}
+      </section>
+      <DotMap className="panel-map" lit={lit} title={`Map: ${where}`} />
       {text && <p className="panel-text">{text}</p>}
-      {role.evidence && (
-        <div className="panel-evidence">
-          <p className="label">Why {where}</p>
-          <p>{role.evidence}</p>
-        </div>
-      )}
       <dl className="panel-facts">
         {posted && <><dt>Posted</dt><dd>{posted}</dd></>}
         <dt>Job board</dt><dd>{role.system}</dd>

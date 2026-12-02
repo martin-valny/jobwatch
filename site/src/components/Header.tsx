@@ -9,9 +9,9 @@ export function Header({ current, meta }: Props) {
   return (
     <header className="bar">
       <a className="brand" href="#/">
-        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-          <circle cx="10" cy="10" r="8.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M1.75 10h16.5M10 1.75c2.4 2.3 3.6 5 3.6 8.25S12.4 15.95 10 18.25M10 1.75C7.6 4.05 6.4 6.75 6.4 10s1.2 5.95 3.6 8.25" fill="none" stroke="currentColor" strokeWidth="1.2" />
+        <svg viewBox="0 0 14 14" width="16" height="16" aria-hidden="true">
+          <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" strokeWidth="1.25" />
+          <path d="M7 7V2.5A4.5 4.5 0 1 1 2.5 7Z" fill="currentColor" />
         </svg>
         jobwatch
       </a>

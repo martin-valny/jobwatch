@@ -1,5 +1,5 @@
 import data from "./dots.json";
-import { shadedIds } from "./regions";
+import { EUROPE_IDS, shadedIds } from "./regions";
 import type { GroupId } from "../types";
 
 export type Dot = [x: number, y: number, id: string];
@@ -29,4 +29,25 @@ export function dotGroups(groups: GroupId[], countries: string[]): Map<number, G
     DOTS.forEach(([, , id], i) => { if (ids.has(id)) out.set(i, g); });
   }
   return out;
+}
+
+/** The dots the shown roles cover, each with its group (the narrowest one wins, as in dotGroups). */
+export function rolesDots(roles: { groups: GroupId[]; countries: string[] }[]): Map<number, GroupId> {
+  const out = new Map<number, GroupId>();
+  const rank = (g: GroupId) => PRECEDENCE.indexOf(g);
+  for (const r of roles) {
+    for (const [i, g] of dotGroups(r.groups, r.countries)) {
+      const had = out.get(i);
+      if (!had || rank(g) < rank(had)) out.set(i, g);
+    }
+  }
+  return out;
+}
+
+const US_CANADA = new Set(["840", "124"]);
+
+/** The group a click on this dot toggles: Europe, the US and Canada, or everywhere else. */
+export function dotRegion(i: number): GroupId {
+  const id = DOTS[i][2];
+  return EUROPE_IDS.has(id) ? "europe" : US_CANADA.has(id) ? "us" : "elsewhere";
 }

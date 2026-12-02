@@ -1,5 +1,6 @@
 import type { Role } from "../types";
 import { shortDate, whereWords } from "../format";
+import { GroupGlyph } from "./GroupGlyph";
 
 interface Props {
   roles: Role[];
@@ -15,11 +16,11 @@ export const rowId = (key: string) => `row-${key.replace(/[^a-zA-Z0-9_-]/g, "-")
 export function RoleList({ roles, isFresh, selected, cursor, onOpen }: Props) {
   return (
     <ul className="rows">
-      {roles.map((r, i) => (
+      {roles.map((r) => (
         <li key={r.key} data-row className={[
           "row", r.key === selected ? "is-open" : "", r.key === cursor ? "is-cursor" : ""].join(" ").trim()}
-          style={{ "--i": Math.min(i, 24) } as React.CSSProperties}>
-          <span className={`gdot g-${r.groups[0] ?? "unclear"}`} aria-hidden="true" />
+        >
+          <GroupGlyph group={r.groups[0] ?? "unclear"} className="row-glyph" />
           <span className="row-main">
             <button type="button" id={rowId(r.key)} className="row-title" aria-haspopup="dialog"
               aria-expanded={r.key === selected} onClick={() => onOpen(r)}>
@@ -29,8 +30,10 @@ export function RoleList({ roles, isFresh, selected, cursor, onOpen }: Props) {
             {r.student && <span className="tag">Student / intern</span>}
             {r.broad && <span className="tag tag-quiet">Broader match</span>}
           </span>
-          <span className="row-company">{r.company}</span>
-          <span className="row-where">{whereWords(r)}</span>
+          <span className="row-meta">
+            <span className="row-company">{r.company}</span>
+            <span className="row-where">{whereWords(r)}</span>
+          </span>
           <span className="row-date">{shortDate(r.posted)}</span>
         </li>
       ))}

@@ -6,7 +6,7 @@ import { RoleList, rowId, SkeletonList } from "../components/RoleList";
 import { RolePanel } from "../components/RolePanel";
 import { Toolbar } from "../components/Toolbar";
 import { DotMap } from "../map/DotMap";
-import { dotGroups } from "../map/dots";
+import { rolesDots } from "../map/dots";
 import { longDate, plural, REPO, stamp } from "../format";
 import { countByGroup, filterRoles, GROUPS, isNew, isStale } from "../roles";
 import { readPrefs, writePrefs, type Prefs } from "../storage";
@@ -58,8 +58,16 @@ export function Roles({ load, now: nowProp }: Props) {
   const shown = useMemo(
     () => filterRoles(visible, { groups: prefs.groups, query, newOnly: prefs.newOnly, showBroad: prefs.showBroad }, lastVisit, now),
     [visible, prefs, query, lastVisit, now]);
-  const newCount = useMemo(() => visible.filter((r) => isNew(r, lastVisit, now)).length, [visible, lastVisit, now]);
-  const lit = useMemo(() => dotGroups(prefs.groups, []), [prefs.groups]);
+  // Counts tell the truth about what is shown: chips count the roles the search and New keep (whatever the
+  // groups), All and New count what the groups and the search keep.
+  const base = { query, showBroad: prefs.showBroad };
+  const chipCounts = useMemo(() => countByGroup(filterRoles(visible,
+    { ...base, groups: GROUPS.map((g) => g.id), newOnly: prefs.newOnly }, lastVisit, now)),
+    [visible, query, prefs.newOnly, prefs.showBroad, lastVisit, now]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const inGroups = useMemo(() => filterRoles(visible, { ...base, groups: prefs.groups, newOnly: false }, lastVisit, now),
+    [visible, query, prefs.groups, prefs.showBroad, lastVisit, now]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const newCount = useMemo(() => inGroups.filter((r) => isNew(r, lastVisit, now)).length, [inGroups, lastVisit, now]);
+  const lit = useMemo(() => rolesDots(shown), [shown]);
   const open = shown.find((r) => r.key === selected) ?? null;
 
   // A role filtered away takes its panel (and the keyboard cursor) with it.
@@ -140,23 +148,21 @@ export function Roles({ load, now: nowProp }: Props) {
       )}
       <main className={open ? "page has-panel" : "page"}>
         <section className="intro">
-          <div>
-            <h1>Remote roles in computational biology</h1>
-            <p className="lede">
-              {plural(snap.roles.filter((r) => !r.broad).length, "role")} across {plural(snap.boards_read, "job board")},
-              read every morning. Pick where you can work from; every role shows the words in the posting that decide it.
-            </p>
-          </div>
-          <DotMap className="hero-map" lit={lit} title="" />
+          <h1>Remote roles in computational biology</h1>
+          <p className="lede">
+            Every morning jobwatch reads {plural(snap.boards_read, "job board")} and sorts each role by where it can be
+            done from, <span className="lede-quiet">quoting the words in the posting that decide it.</span>
+          </p>
         </section>
-        <Filters counts={countByGroup(visible)} on={prefs.groups} onToggle={toggle} />
+        <DotMap className="filter-map" lit={lit} title="" onRegion={toggle} />
+        <Filters counts={chipCounts} on={prefs.groups} onToggle={toggle} />
         <Toolbar query={query} onQuery={setQuery} newOnly={prefs.newOnly} onNewOnly={(v) => update({ newOnly: v })}
-          newCount={newCount} total={visible.length} />
+          newCount={newCount} total={inGroups.length} showBroad={prefs.showBroad} onShowBroad={(v) => update({ showBroad: v })} />
         <p className="count" aria-live="polite">
           {plural(shown.length, "role")}{shown.length > 1 ? " · new first, then most recently posted" : ""}
         </p>
         {shown.length > 0 ? (
-          <RoleList key={`${prefs.groups.join()}|${prefs.newOnly}|${prefs.showBroad}`} roles={shown}
+          <RoleList roles={shown}
             isFresh={(r: Role) => isNew(r, lastVisit, now)} selected={selected} cursor={cursor}
             onOpen={(r) => { setCursor(r.key); setSelected(r.key === selected ? null : r.key); }} />
         ) : groupsOff ? (
@@ -171,14 +177,11 @@ export function Roles({ load, now: nowProp }: Props) {
               onClick={() => { setQuery(""); update({ newOnly: false, groups: GROUPS.map((g) => g.id) }); }}>Show every role</button>
           </Notice>
         )}
-        <label className="broad">
-          <input type="checkbox" checked={prefs.showBroad} onChange={(e) => update({ showBroad: e.target.checked })} />
-          Show broader matches (looser title filter, less relevant)
-        </label>
       </main>
       {open && <RolePanel role={open} onClose={close} />}
       <footer className={open ? "foot has-panel" : "foot"}>
         <p>Data from {longDate(snap.generated)}. jobwatch reads public job boards once a day; it never applies for you.</p>
+        <p className="shortcuts"><kbd>/</kbd> search <kbd>j</kbd><kbd>k</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close</p>
         <p><a href={REPO}>Source code on GitHub</a></p>
       </footer>
     </>

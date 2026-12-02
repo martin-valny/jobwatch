@@ -18,6 +18,8 @@ const ROLES = [
   role(4, { title: "Bioinformatics Intern", company: "Institute", groups: ["europe"], student: true }),
   role(5, { title: "Bare Role", company: "Nowhere", groups: ["europe"], posted: "", first_seen: "", evidence: "" }),
   role(6, { title: "Odd Link Role", company: "Mallory", groups: ["europe"], url: "javascript:alert(1)" }),
+  role(7, { title: "AI Biologist", company: "Latch", groups: ["worldwide", "us"], excerpt: "ABOUT LATCH Latch builds benchmarks for agents.",
+    evidence: "Listed as: San Francisco (preferred); the posting says: “Outside the US: contractor.”" }),
 ];
 const NOW = new Date("2026-12-02T08:00:00Z");
 
@@ -42,16 +44,16 @@ describe("Roles page", () => {
       .toEqual(["worldwide", "europe", "countries", "us", "elsewhere", "unclear"]);
     expect(buttons.map((b) => b.getAttribute("aria-pressed")))
       .toEqual(["true", "true", "false", "false", "false", "false"]);
-    expect(buttons[3]).toHaveTextContent("1");
+    expect(buttons[3]).toHaveTextContent("2");
   });
 
   it("counts only the roles the visitor can see", async () => {
     const extra = role(9, { title: "Broad US Role", groups: ["us"], broad: true });
     await show(snapshot({ roles: [...ROLES, extra], counts: { worldwide: 1, europe: 4, countries: 0, us: 2, elsewhere: 0, unclear: 0 } }));
     const us = screen.getByRole("button", { name: /US & Canada/ });
-    expect(us).toHaveTextContent(/US & Canada\s*1$/);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Show broader matches/ }));
     expect(us).toHaveTextContent(/US & Canada\s*2$/);
+    fireEvent.click(screen.getByRole("button", { name: /Broader matches/ }));
+    expect(us).toHaveTextContent(/US & Canada\s*3$/);
   });
 
   it("filters by group and updates the count", async () => {
@@ -59,7 +61,7 @@ describe("Roles page", () => {
     expect(screen.queryByText("Bioinformatics Scientist")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /US & Canada/ }));
     expect(screen.getByText("Bioinformatics Scientist")).toBeInTheDocument();
-    expect(screen.getByText(/^6 roles · /)).toBeInTheDocument();
+    expect(screen.getByText(/^7 roles · /)).toBeInTheDocument();
   });
 
   it("says what hides everything and offers to show all groups", async () => {
@@ -150,6 +152,40 @@ describe("Roles page", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(document.querySelector("main")).not.toHaveAttribute("inert");
     delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it("counts follow the filters", async () => {
+    await show();
+    const all = screen.getByRole("button", { name: /^All/ });
+    expect(all).toHaveTextContent(/All\s*·?\s*6$/);                          // worldwide + europe roles
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Natera" } });
+    expect(screen.getByRole("button", { name: /^US & Canada/ })).toHaveTextContent(/1$/);
+    expect(screen.getByRole("button", { name: /^Europe-wide/ })).toHaveTextContent(/0$/);
+    expect(all).toHaveTextContent(/All\s*·?\s*0$/);
+  });
+
+  it("toggles a group by clicking its region on the map", async () => {
+    await show();
+    const europe = screen.getByRole("button", { name: /^Europe-wide/ });
+    expect(europe).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(document.querySelector('.filter-map [data-region="europe"]')!);
+    expect(europe).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("opens with the placement and its evidence, and trims company boilerplate", async () => {
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /AI Biologist/ }));
+    const panel = screen.getByRole("dialog", { name: "AI Biologist" });
+    const evidence = within(panel).getByText(/Outside the US: contractor/);
+    const text = within(panel).getByText("Latch builds benchmarks for agents.");
+    expect(evidence.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(panel.textContent).not.toMatch(/ABOUT LATCH/);
+    expect(within(panel).getByText("Outside the US: contractor.").tagName).toBe("MARK");
+  });
+
+  it("lists the keyboard shortcuts in the footer", async () => {
+    await show();
+    expect(screen.getByRole("contentinfo")).toHaveTextContent(/search.*move.*open.*close/i);
   });
 
   it("falls back to the posting excerpt when there is no summary", async () => {

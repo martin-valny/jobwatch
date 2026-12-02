@@ -26,10 +26,11 @@ export function isoDay(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** New since the visitor's last visit; on a first visit, first seen in the last 7 days. */
+/** New since the visitor's last visit. On a first visit, posted in the last 7 days (first seen, when the board
+ * gives no date): jobwatch's first sight of an old posting does not make it new to anyone. */
 export function isNew(role: Role, lastVisit: string | null, today: Date): boolean {
   if (lastVisit) return role.first_seen > lastVisit;
-  return role.first_seen >= isoDay(new Date(today.getTime() - NEW_DAYS * DAY_MS));
+  return (role.posted || role.first_seen) >= isoDay(new Date(today.getTime() - NEW_DAYS * DAY_MS));
 }
 
 export function isStale(generated: string, now: Date): boolean {
