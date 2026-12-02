@@ -45,3 +45,8 @@ export function whereWords(r: Role): string {
 export function plural(n: number, word: string): string {
   return `${n.toLocaleString("en-GB")} ${word}${n === 1 ? "" : "s"}`;
 }
+
+/** The address if it is a web address, else null: a job board's data must never put a script in a link. */
+export function webUrl(url: string): string | null {
+  return /^https?:\/\//i.test(url) ? url : null;
+}

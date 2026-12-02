@@ -2369,6 +2369,7 @@ def test_export_role_carries_only_public_fields():
 
 def test_export_evidence_prefers_the_model_quote():
     job = read_job()
+    job.url = "https://jobs.ashbyhq.com/acme/1"
     job.reading = reading("europe_wide", quote="We are remote-first.")
     jw.apply_reading(job, job.reading)
     assert jw.export_role(job, "2026-12-01", False, False)["evidence"] == "“We are remote-first.”"
@@ -2411,3 +2412,9 @@ def test_a_posting_on_two_boards_is_exported_once(tmp_path: Path):
            today=date(2026, 11, 24), json_out=out)
     roles = json.loads(out.read_text())["roles"]
     assert [r["title"] for r in roles] == ["Principal Biostatistician"] and roles[0]["countries"] == ["Poland"]
+
+
+def test_export_drops_a_role_whose_link_is_not_a_web_address():
+    job = jw.classify(jw.Job("acme", "ashby", "1", "Computational Biologist", ["Remote, Europe"], True,
+                             "javascript:alert(1)"))
+    assert jw.export_role(job, "2026-12-01", False, False) is None

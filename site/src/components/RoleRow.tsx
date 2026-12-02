@@ -1,6 +1,6 @@
 import { mapFocus, shadedIds } from "../map/regions";
 import { WorldMap } from "../map/WorldMap";
-import { shortDate, whereWords } from "../format";
+import { shortDate, webUrl, whereWords } from "../format";
 import type { Role } from "../types";
 
 interface Props {
@@ -15,6 +15,7 @@ export function RoleRow({ role, fresh, open, onToggle }: Props) {
   const detailId = `role-${role.key.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   const text = role.summary || role.excerpt;
   const posted = shortDate(role.posted);
+  const link = webUrl(role.url);
   return (
     <>
       <tr className={open ? "row open" : "row"}>
@@ -43,9 +44,11 @@ export function RoleRow({ role, fresh, open, onToggle }: Props) {
                 <p className="detail-meta">
                   {[posted && `Posted ${posted}`, `on ${role.system}`].filter(Boolean).join(" ")}
                 </p>
-                <a className="apply" href={role.url} target="_blank" rel="noopener noreferrer">
-                  Apply on {role.company} <span aria-hidden="true">↗</span>
-                </a>
+                {link && (
+                  <a className="apply" href={link} target="_blank" rel="noopener noreferrer">
+                    Apply on {role.company} <span aria-hidden="true">↗</span>
+                  </a>
+                )}
               </div>
             </div>
           </td>

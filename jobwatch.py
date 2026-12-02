@@ -1391,6 +1391,8 @@ def _evidence(job: Job) -> str:
 
 def export_role(job: Job, first_seen: str, broad: bool, student: bool) -> dict | None:
     """One role as the website shows it; None when the role is not remote. Nothing personal (fit, profile, notes)."""
+    if not re.match(r"https?://", job.url, re.I):
+        return None                          # the site links every role; only web addresses are safe to link
     groups, countries = public_place(job)
     if not groups:
         return None

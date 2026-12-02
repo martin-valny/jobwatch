@@ -17,6 +17,7 @@ const ROLES = [
   role(3, { title: "Bioinformatics Scientist", company: "Natera", groups: ["us"], excerpt: "Analyses tumour DNA." }),
   role(4, { title: "Bioinformatics Intern", company: "Institute", groups: ["europe"], student: true }),
   role(5, { title: "Bare Role", company: "Nowhere", groups: ["europe"], posted: "", first_seen: "", evidence: "" }),
+  role(6, { title: "Odd Link Role", company: "Mallory", groups: ["europe"], url: "javascript:alert(1)" }),
 ];
 const NOW = new Date("2026-12-02T08:00:00Z");
 
@@ -49,7 +50,7 @@ describe("Roles page", () => {
     expect(screen.queryByText("Bioinformatics Scientist")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /US & Canada/ }));
     expect(screen.getByText("Bioinformatics Scientist")).toBeInTheDocument();
-    expect(screen.getByText(/^5 roles · /)).toBeInTheDocument();
+    expect(screen.getByText(/^6 roles · /)).toBeInTheDocument();
   });
 
   it("says what hides everything and offers to show all groups", async () => {
@@ -84,6 +85,13 @@ describe("Roles page", () => {
     fireEvent.click(screen.getByRole("button", { name: /US & Canada/ }));
     fireEvent.click(screen.getByRole("button", { name: /Bioinformatics Scientist/ }));
     expect(screen.getByText("Analyses tumour DNA.")).toBeInTheDocument();
+  });
+
+  it("never links to anything but a web address", async () => {
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /Odd Link Role/ }));
+    expect(screen.queryByRole("link", { name: /Apply on Mallory/ })).not.toBeInTheDocument();
+    expect(document.querySelector('a[href^="javascript"]')).toBeNull();
   });
 
   it("renders a role with missing fields cleanly", async () => {
