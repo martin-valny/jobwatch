@@ -2314,3 +2314,39 @@ def test_paced_systems_match_between_the_code_and_companies_toml():
     assert jw.DISCOVERY_BUDGET["workable"] == 1200
     assert {a: float(v) for a, v in cfg["interval"].items()} == jw.DISCOVERY_INTERVAL
     assert cfg["budget"] == jw.DISCOVERY_BUDGET
+
+
+def eval_job(n):
+    r = next(r for r in json.loads((Path(__file__).parent.parent / "eval/roles.json").read_text()) if r["n"] == n)
+    return jw.Job(company=r["company"], ats=r["ats"], id=r["id"], title=r["title"], locations=list(r["locations"]),
+                  remote_flag=r["remote_flag"], url=r["url"], text=r["text"], slug=r["slug"],
+                  form=list(r.get("form") or []), remote_weak=r.get("remote_weak", False))
+
+
+def test_public_place_is_home_neutral():
+    assert jw.public_place(eval_job(6)) == (["europe"], [])                       # Europe; Europe - Remote
+    groups, countries = jw.public_place(eval_job(59))                             # Czech Republic - Remote, Cyprus
+    assert groups == ["countries"] and countries == ["Czechia"]               # plain "Cyprus" is an office
+    groups, countries = jw.public_place(eval_job(78))                             # 12 European countries + USA
+    assert groups == ["countries", "us"] and "Czechia" in countries and len(countries) >= 10
+    jw.set_home({"home": {"country": "Cyprus", "places": ["cyprus"]}})
+    assert jw.public_place(eval_job(59))[0] == ["countries"]                      # [home] changes nothing
+    assert jw.HOME.country == "Cyprus"                                            # and is restored afterwards
+
+
+def test_public_place_worldwide_and_unclear():
+    assert jw.public_place(jw.Job("A", "ashby", "1", "Scientist", ["Remote, Worldwide"], True, "u"))[0] == ["worldwide"]
+    assert jw.public_place(jw.Job("A", "ashby", "1", "Scientist", ["Remote - US or Europe"], True, "u"))[0] == ["europe", "us"]
+    assert jw.public_place(eval_job(36))[0] == ["unclear"]                       # "Remote Position"
+    assert jw.public_place(eval_job(63))[0] == ["unclear"]                       # rules alone: text-only "anywhere"
+    assert jw.public_place(jw.Job("A", "ashby", "1", "Scientist", ["Remote", "Berlin"], None, "u"))[0] == ["unclear"]
+
+
+def test_public_place_follows_the_model_reading():
+    job = eval_job(63)
+    job.reading = reading("worldwide", quote="Fully remote - work from anywhere")
+    assert jw.public_place(job)[0] == ["worldwide"]
+    job.reading = reading("listed_countries", ["Brazil"], quote="Fully remote - work from anywhere")
+    assert jw.public_place(job) == (["elsewhere"], [])
+    job.reading = reading("office_only", ["Boston"], quote="Fully remote - work from anywhere")
+    assert jw.public_place(job) == ([], [])

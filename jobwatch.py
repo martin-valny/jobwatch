@@ -26,6 +26,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -69,6 +71,7 @@ class Job:
     fit: int | None = None  # how well the role fits [profile] (see fit); None when there is no profile
     fit_why: list[str] = field(default_factory=list)
     display: str = ""  # the company name the board gives, for a board known only by its slug (see board_name)
+    regions: list[str] = field(default_factory=list)  # the regions the scope rests on (see classify)
 
     @property
     def shown(self) -> str:
@@ -660,6 +663,8 @@ class Home:
 
     @property
     def pattern(self) -> re.Pattern:
+        if not self.places:
+            return re.compile(r"(?!)")       # no home: matches nothing (see neutral_home)
         return re.compile(r"\b(" + "|".join(re.escape(p.lower()) for p in self.places) + r")\b")
 
 
@@ -887,12 +892,13 @@ def classify(job: Job) -> Job:
     elif (hint := _hit(EUROPE_HINT, text)): r.append(f"description hints at Europe ('{hint}', not counted)")
     if us_txt: r.append(f"description has US-only wording '{us_txt}'")
 
-    job.scope, job.verify, job.reading, job.where = "none", "", None, ""
+    job.scope, job.verify, job.reading, job.where, job.regions = "none", "", None, "", []
     if remote_weak_only:
         r.append("only Ashby's remote flag says remote, and the location is an office")
         job.verdict = "flag-only"
     elif remote:
         job.scope, regions, job.verify = _scope(job, eu_txt, us_txt)
+        job.regions = sorted(regions)
         r.append(f"scope: {job.scope}" + (f" ({', '.join(sorted(regions))})" if regions else ""))
         job.verdict = SCOPE_VERDICT[job.scope]
         job.where = _where_words(job.scope, regions)
@@ -1299,6 +1305,66 @@ def apply_reading(job: Job, reading: dict | None) -> Job:
     elif verdict == "europe-remote" and reading["basis"] == "implied":
         job.verify = "inferred by the model, not stated outright; check the posting"
     return job
+
+
+# --------------------------------------------------------------------------- public placement (website)
+
+# The website's groups, in display order. Unlike the verdicts, they never depend on [home]: a role naming only
+# Czechia is "specific countries" for everyone.
+PUBLIC_GROUPS = {"worldwide": "Worldwide", "europe": "Europe-wide", "countries": "Specific countries",
+                 "us": "US & Canada", "elsewhere": "Outside Europe & the US", "unclear": "Unclear"}
+WORLDWIDE = re.compile(r"worldwide|anywhere|global|work from anywhere|anywhere in the world")
+_TAGS = {"wide", "home", "us", "elsewhere"}
+_KIND_GROUP = {"worldwide": "worldwide", "europe_wide": "europe", "us_canada": "us", "other_region": "elsewhere",
+               "unstated": "unclear"}
+
+
+@contextmanager
+def neutral_home():
+    """Classify as if no place were home, then restore the configured home."""
+    global HOME
+    saved, HOME = HOME, Home(country="", places=())
+    try:
+        yield
+    finally:
+        HOME = saved
+
+
+def _groups_of(scope: str, regions: set[str], worldwide: bool) -> list[str]:
+    groups = {"europe-wide": ["worldwide" if worldwide else "europe"], "europe-multi": ["countries"],
+              "europe-single": ["countries"], "us": ["us"], "elsewhere": ["elsewhere"]}.get(scope, ["unclear"])
+    if "us" in regions and scope.startswith("europe"):
+        groups.append("us")
+    return groups
+
+
+def public_place(job: Job) -> tuple[list[str], list[str]]:
+    """Where a role can be done from, for the website: (groups, European countries named), groups in PUBLIC_GROUPS
+    order; ([], []) when the role is not remote. A usable model reading decides; otherwise the rules do."""
+    with neutral_home():
+        copy = classify(deepcopy(job))
+        reading = job.reading if job.reading and quote_found(job.reading.get("quote", ""), job) else None
+        if reading:
+            kind = reading["where_kind"]
+            if kind == "office_only":
+                return [], []
+            regions: set[str] = set()
+            for p in [str(p) for p in reading.get("countries") or []]:
+                regions |= entry_regions(p)
+            if kind in _KIND_GROUP and not (regions - _TAGS):
+                groups = [_KIND_GROUP[kind]] + (["us"] if "us" in regions and kind == "europe_wide" else [])
+            elif regions:
+                groups = _groups_of(_scope_of(regions), regions, False)
+            else:
+                groups = ["elsewhere"] if reading.get("countries") else ["unclear"]
+        elif copy.verdict in ("office-required", "europe-onsite", "flag-only", "other"):
+            return [], []
+        else:
+            regions = set(copy.regions)
+            places = split_locations(job.locations) + list(job.form)
+            groups = _groups_of(copy.scope, regions, any(WORLDWIDE.search(p.lower()) for p in places))
+    countries = sorted(c.title() for c in regions - _TAGS) if "countries" in groups else []
+    return [g for g in PUBLIC_GROUPS if g in groups], countries
 
 
 class Reader:
