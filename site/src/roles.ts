@@ -9,7 +9,7 @@ export const GROUPS: { id: GroupId; label: string }[] = [
   { id: "unclear", label: "Unclear" },
 ];
 
-/** A first visit shows every group but Unclear: a cold visitor sees the whole list, sorted by where. */
+/** A first visit shows every group but Unclear: a cold visitor sees the whole list, each role placed in its group. */
 export const DEFAULT_GROUPS: GroupId[] = ["worldwide", "europe", "countries", "us", "elsewhere"];
 const NEW_DAYS = 7;
 const STALE_HOURS = 48;
