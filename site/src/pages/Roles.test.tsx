@@ -106,6 +106,24 @@ describe("Roles page", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("moves through roles with the keyboard like Linear", async () => {
+    await show();
+    fireEvent.keyDown(window, { key: "/" });
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "j" });                 // typing: no movement
+    expect(document.querySelector(".row.is-cursor")).toBeNull();
+    (document.activeElement as HTMLElement).blur();
+    const titles = screen.getAllByRole("button", { name: /./ }).filter((b) => b.classList.contains("row-title"))
+      .map((b) => b.textContent);
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "k" });
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(screen.getByRole("dialog", { name: titles[0]! })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "ArrowDown" });                             // the open panel follows
+    expect(screen.getByRole("dialog", { name: titles[1]! })).toBeInTheDocument();
+  });
+
   it("falls back to the posting excerpt when there is no summary", async () => {
     await show();
     fireEvent.click(screen.getByRole("button", { name: /US & Canada/ }));

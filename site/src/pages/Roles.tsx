@@ -27,6 +27,7 @@ export function Roles({ load, now: nowProp }: Props) {
   const [prefs, setPrefs] = useState<Prefs>(initial);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -61,17 +62,44 @@ export function Roles({ load, now: nowProp }: Props) {
   const lit = useMemo(() => dotGroups(prefs.groups, []), [prefs.groups]);
   const open = shown.find((r) => r.key === selected) ?? null;
 
-  // A role filtered away takes its panel with it.
+  // A role filtered away takes its panel (and the keyboard cursor) with it.
   useEffect(() => { if (selected && !open) setSelected(null); }, [selected, open]);
+  useEffect(() => { if (cursor && !shown.some((r) => r.key === cursor)) setCursor(null); }, [cursor, shown]);
 
   const close = () => {
     const key = selected;
     setSelected(null);
     if (key) document.getElementById(rowId(key))?.focus();          // back to the role it came from
   };
+  // Keyboard, as in Linear: / search, j/k or arrows move, Enter opens, Esc closes. Typing in a field is left alone.
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, select");
+      if (e.key === "Escape") {
+        if (open) close();
+        else if (typing) (e.target as HTMLElement).blur();
+        return;
+      }
+      if (typing) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        document.querySelector<HTMLInputElement>(".search input")?.focus();
+        return;
+      }
+      const step = e.key === "j" || e.key === "ArrowDown" ? 1 : e.key === "k" || e.key === "ArrowUp" ? -1 : 0;
+      if (step && shown.length) {
+        e.preventDefault();
+        const at = shown.findIndex((r) => r.key === (open ? selected : cursor));
+        const next = shown[at < 0 ? (step > 0 ? 0 : shown.length - 1) : Math.max(0, Math.min(shown.length - 1, at + step))];
+        setCursor(next.key);
+        if (open) setSelected(next.key);
+        document.getElementById(rowId(next.key))?.scrollIntoView?.({ block: "nearest" });
+      } else if (e.key === "Enter" && cursor && !open) {
+        e.preventDefault();
+        setSelected(cursor);
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
@@ -128,8 +156,8 @@ export function Roles({ load, now: nowProp }: Props) {
         </p>
         {shown.length > 0 ? (
           <RoleList key={`${prefs.groups.join()}|${prefs.newOnly}|${prefs.showBroad}`} roles={shown}
-            isFresh={(r: Role) => isNew(r, lastVisit, now)} selected={selected} cursor={selected}
-            onOpen={(r) => setSelected(r.key === selected ? null : r.key)} />
+            isFresh={(r: Role) => isNew(r, lastVisit, now)} selected={selected} cursor={cursor}
+            onOpen={(r) => { setCursor(r.key); setSelected(r.key === selected ? null : r.key); }} />
         ) : groupsOff ? (
           <Notice>
             <p>No roles match: every group is switched off.</p>

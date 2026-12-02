@@ -1,4 +1,5 @@
 import { GROUPS } from "../roles";
+import { useTween } from "../motion";
 import type { GroupId } from "../types";
 
 interface Props {
@@ -16,9 +17,13 @@ export function Filters({ counts, on, onToggle }: Props) {
           onClick={() => onToggle(g.id)}>
           <span className={`gdot g-${g.id}`} aria-hidden="true" />
           <span>{g.label}</span>
-          <span className="pill-count">{(counts[g.id] ?? 0).toLocaleString("en-GB")}</span>
+          <Count n={counts[g.id] ?? 0} />
         </button>
       ))}
     </div>
   );
+}
+
+function Count({ n }: { n: number }) {
+  return <span className="pill-count">{useTween(n).toLocaleString("en-GB")}</span>;
 }
