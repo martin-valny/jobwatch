@@ -1,0 +1,166 @@
+{
+ "generated": "2026-12-02T05:41:00Z",
+ "boards_read": 9859,
+ "counts": {
+  "worldwide": 1,
+  "europe": 2,
+  "countries": 1,
+  "us": 2,
+  "elsewhere": 1,
+  "unclear": 1
+ },
+ "roles": [
+  {
+   "key": "sample:1",
+   "title": "Computational Biologist",
+   "company": "Sample Genomics",
+   "url": "https://example.org/jobs/1",
+   "system": "Ashby",
+   "posted": "2026-12-01",
+   "first_seen": "2026-12-01",
+   "locations": [
+    "Remote, Worldwide"
+   ],
+   "groups": [
+    "worldwide"
+   ],
+   "countries": [],
+   "evidence": "Listed as: Remote, Worldwide",
+   "summary": "",
+   "excerpt": "Synthetic sample role for local development. The real list comes from jobs.json, written by the daily run.",
+   "broad": false,
+   "student": false
+  },
+  {
+   "key": "sample:2",
+   "title": "Machine Learning Scientist, Protein Design",
+   "company": "Sample Proteins",
+   "url": "https://example.org/jobs/2",
+   "system": "Ashby",
+   "posted": "2026-12-01",
+   "first_seen": "2026-12-01",
+   "locations": [
+    "Remote, Europe"
+   ],
+   "groups": [
+    "europe"
+   ],
+   "countries": [],
+   "evidence": "Listed as: Remote, Europe",
+   "summary": "Trains generative models for protein design with the wet-lab team.",
+   "excerpt": "Synthetic sample role for local development. The real list comes from jobs.json, written by the daily run.",
+   "broad": false,
+   "student": false
+  },
+  {
+   "key": "sample:3",
+   "title": "Bioinformatics Scientist",
+   "company": "Sample Diagnostics",
+   "url": "https://example.org/jobs/3",
+   "system": "Ashby",
+   "posted": "2026-12-01",
+   "first_seen": "2026-12-01",
+   "locations": [
+    "Germany (Remote)",
+    "Netherlands (Remote)"
+   ],
+   "groups": [
+    "countries"
+   ],
+   "countries": [
+    "Germany",
+    "Netherlands"
+   ],
+   "evidence": "Listed as: Germany (Remote); Netherlands (Remote)",
+   "summary": "",
+   "excerpt": "Synthetic sample role for local development. The real list comes from jobs.json, written by the daily run.",
+   "broad": false,
+   "student": false
+  },
+  {
+   "key": "sample:4",
+   "title": "Senior Bioinformatics Engineer",
+   "company": "Sample Therapeutics",
+   "url": "https://example.org/jobs/4",
+   "system": "Ashby",
+   "posted": "2026-11-18",
+   "first_seen": "2026-11-20",
+   "locations": [
+    "US Remote"
+   ],
+   "groups": [
+    "us"
+   ],
+   "countries": [],
+   "evidence": "Listed as: US Remote",
+   "summary": "",
+   "excerpt": "Synthetic sample role for local development. The real list comes from jobs.json, written by the daily run.",
+   "broad": false,
+   "student": false
+  },
+  {
+   "key": "sample:5",
+   "title": "Single-Cell Data Scientist",
+   "company": "Sample Labs",
+   "url": "https://example.org/jobs/5",
+   "system": "Ashby",
+   "posted": "",
+   "first_seen": "2026-11-25",
+   "locations": [
+    "Remote, Singapore"
+   ],
+   "groups": [
+    "elsewhere"
+   ],
+   "countries": [],
+   "evidence": "Listed as: Remote, Singapore",
+   "summary": "",
+   "excerpt": "Synthetic sample role for local development. The real list comes from jobs.json, written by the daily run.",
+   "broad": false,
+   "student": false
+  },
+  {
+   "key": "sample:6",
+   "title": "Data Scientist, Clinical Genomics",
+   "company": "Sample Health",
+   "url": "https://example.org/jobs/6",
+   "system": "Ashby",
+   "posted": "2026-12-01",
+   "first_seen": "2026-12-01",
+   "locations": [
+    "Remote"
+   ],
+   "groups": [
+    "unclear"
+   ],
+   "countries": [],
+   "evidence": "Listed as: Remote",
+   "summary": "",
+   "excerpt": "Synthetic sample role for local development. The real list comes from jobs.json, written by the daily run.",
+   "broad": true,
+   "student": false
+  },
+  {
+   "key": "sample:7",
+   "title": "Bioinformatics Intern",
+   "company": "Sample Institute",
+   "url": "https://example.org/jobs/7",
+   "system": "Ashby",
+   "posted": "2026-12-01",
+   "first_seen": "2026-12-01",
+   "locations": [
+    "Remote - US or Europe"
+   ],
+   "groups": [
+    "europe",
+    "us"
+   ],
+   "countries": [],
+   "evidence": "Listed as: Remote - US or Europe",
+   "summary": "",
+   "excerpt": "Synthetic sample role for local development. The real list comes from jobs.json, written by the daily run.",
+   "broad": false,
+   "student": true
+  }
+ ]
+}

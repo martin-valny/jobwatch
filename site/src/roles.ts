@@ -1,0 +1,64 @@
+import type { GroupId, Role, Snapshot } from "./types";
+
+export const GROUPS: { id: GroupId; label: string }[] = [
+  { id: "worldwide", label: "Worldwide" },
+  { id: "europe", label: "Europe-wide" },
+  { id: "countries", label: "Specific countries" },
+  { id: "us", label: "US & Canada" },
+  { id: "elsewhere", label: "Outside Europe & the US" },
+  { id: "unclear", label: "Unclear" },
+];
+
+export const DEFAULT_GROUPS: GroupId[] = ["worldwide", "europe"];
+const NEW_DAYS = 7;
+const STALE_HOURS = 48;
+const DAY_MS = 86_400_000;
+
+export interface Filters {
+  groups: GroupId[];
+  query: string;
+  newOnly: boolean;
+  showBroad: boolean;
+}
+
+/** YYYY-MM-DD of a date, in UTC (the dates jobwatch writes are UTC days). */
+export function isoDay(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+/** New since the visitor's last visit; on a first visit, first seen in the last 7 days. */
+export function isNew(role: Role, lastVisit: string | null, today: Date): boolean {
+  if (lastVisit) return role.first_seen > lastVisit;
+  return role.first_seen >= isoDay(new Date(today.getTime() - NEW_DAYS * DAY_MS));
+}
+
+export function isStale(generated: string, now: Date): boolean {
+  const t = Date.parse(generated);
+  return Number.isFinite(t) && now.getTime() - t > STALE_HOURS * 3_600_000;
+}
+
+export function filterRoles(roles: Role[], f: Filters, lastVisit: string | null, today: Date): Role[] {
+  const q = f.query.trim().toLowerCase();
+  const on = new Set(f.groups);
+  const kept = roles.filter((r) =>
+    (f.showBroad || !r.broad)
+    && r.groups.some((g) => on.has(g))
+    && (!q || r.title.toLowerCase().includes(q) || r.company.toLowerCase().includes(q))
+    && (!f.newOnly || isNew(r, lastVisit, today)));
+  const fresh = new Map(kept.map((r) => [r, isNew(r, lastVisit, today)]));
+  return kept.sort((a, b) =>
+    Number(fresh.get(b)) - Number(fresh.get(a))
+    || (b.first_seen > a.first_seen ? 1 : b.first_seen < a.first_seen ? -1 : 0)
+    || (b.posted || "").localeCompare(a.posted || "")
+    || a.title.localeCompare(b.title));
+}
+
+/** The day's snapshot. In development, without a real jobs.json, the synthetic sample is used. */
+export async function loadSnapshot(url = "jobs.json"): Promise<Snapshot> {
+  const res = await fetch(url, { cache: "no-cache" });
+  if (!res.ok) {
+    if (import.meta.env.DEV && url === "jobs.json") return loadSnapshot("jobs.sample.json");
+    throw new Error(`jobs.json: HTTP ${res.status}`);
+  }
+  return (await res.json()) as Snapshot;
+}

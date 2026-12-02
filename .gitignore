@@ -12,3 +12,6 @@ public.md
 .impeccable/questions/
 .impeccable/mocks/
 .impeccable/config.json
+
+# the website data written by `run --json`
+jobs.json

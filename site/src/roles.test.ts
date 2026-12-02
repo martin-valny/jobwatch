@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { filterRoles, isNew, isStale, type Filters } from "./roles";
+import type { Role } from "./types";
+
+function role(over: Partial<Role>): Role {
+  return {
+    key: over.title ?? "k", title: "Computational Biologist", company: "Synthetic Bio", url: "https://example.org/1",
+    system: "Ashby", posted: "2026-11-30", first_seen: "2026-12-01", locations: ["Remote"], groups: ["europe"],
+    countries: [], evidence: "Listed as: Remote", summary: "", excerpt: "", broad: false, student: false, ...over,
+  };
+}
+
+const ALL_ON: Filters = { groups: ["worldwide", "europe", "countries", "us", "elsewhere", "unclear"], query: "",
+  newOnly: false, showBroad: false };
+const today = new Date("2026-12-08T09:00:00Z");
+
+describe("filterRoles", () => {
+  it("shows a role in two groups when either is on", () => {
+    const r = role({ title: "Both", groups: ["europe", "us"] });
+    expect(filterRoles([r], { ...ALL_ON, groups: ["us"] }, null, today)).toEqual([r]);
+    expect(filterRoles([r], { ...ALL_ON, groups: ["worldwide"] }, null, today)).toEqual([]);
+  });
+
+  it("searches titles and companies, ignoring case", () => {
+    const a = role({ title: "Bioinformatics Scientist", company: "Natera" });
+    const b = role({ title: "Data Engineer", company: "Acme" });
+    expect(filterRoles([a, b], { ...ALL_ON, query: "BIOINF" }, null, today)).toEqual([a]);
+    expect(filterRoles([a, b], { ...ALL_ON, query: "acme" }, null, today)).toEqual([b]);
+  });
+
+  it("hides broader matches unless asked", () => {
+    const r = role({ broad: true });
+    expect(filterRoles([r], ALL_ON, null, today)).toEqual([]);
+    expect(filterRoles([r], { ...ALL_ON, showBroad: true }, null, today)).toEqual([r]);
+  });
+
+  it("puts new roles first, then the most recently posted", () => {
+    const old = role({ title: "Old", first_seen: "2026-11-01", posted: "2026-12-05" });
+    const fresh = role({ title: "Fresh", first_seen: "2026-12-07", posted: "2026-11-01" });
+    const freshLater = role({ title: "Fresh later", first_seen: "2026-12-07", posted: "2026-12-06" });
+    expect(filterRoles([old, fresh, freshLater], ALL_ON, null, today).map((r) => r.title))
+      .toEqual(["Fresh later", "Fresh", "Old"]);
+  });
+});
+
+describe("isNew", () => {
+  it("means first seen after the last visit", () => {
+    expect(isNew(role({ first_seen: "2026-12-02" }), "2026-12-01", today)).toBe(true);
+    expect(isNew(role({ first_seen: "2026-11-30" }), "2026-12-01", today)).toBe(false);
+  });
+
+  it("means the last 7 days on a first visit", () => {
+    expect(isNew(role({ first_seen: "2026-12-01" }), null, today)).toBe(true);
+    expect(isNew(role({ first_seen: "2026-11-30" }), null, today)).toBe(false);
+  });
+
+  it("drives the New filter", () => {
+    const a = role({ title: "A", first_seen: "2026-12-02" });
+    const b = role({ title: "B", first_seen: "2026-11-30" });
+    expect(filterRoles([a, b], { ...ALL_ON, newOnly: true }, "2026-12-01", today)).toEqual([a]);
+  });
+});
+
+describe("isStale", () => {
+  it("is true after 48 hours", () => {
+    expect(isStale("2026-11-29T05:00:00Z", new Date("2026-12-01T06:00:00Z"))).toBe(true);
+    expect(isStale("2026-11-29T07:00:00Z", new Date("2026-12-01T06:00:00Z"))).toBe(false);
+  });
+});
