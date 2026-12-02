@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef } from "react";
 import type { Role } from "../types";
 import { prefersReducedMotion } from "../motion";
 import { shortDate, whereWords } from "../format";
-import { Evidence } from "./Evidence";
 import { GroupGlyph } from "./GroupGlyph";
 
 interface Props {
@@ -55,7 +54,6 @@ export function RoleList({ roles, isFresh, selected, cursor, onOpen }: Props) {
             <span className="row-company">{r.company}</span>
             <span className="row-where">{whereWords(r)}</span>
           </span>
-          {r.evidence && <Evidence text={r.evidence} brief className="row-evidence" />}
           <span className="row-date">{shortDate(r.posted)}</span>
         </li>
       ))}

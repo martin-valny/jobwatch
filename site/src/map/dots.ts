@@ -55,3 +55,11 @@ export function dotRegion(i: number): GroupId {
   const id = DOTS[i][2];
   return EUROPE_IDS.has(id) ? "europe" : US_CANADA.has(id) ? "us" : "elsewhere";
 }
+
+/** How many of the shown roles each dot's country is open to, as four brightness levels (4 = the busiest place). */
+export function rolesDensity(roles: { groups: GroupId[]; countries: string[] }[]): Map<number, number> {
+  const count = new Map<number, number>();
+  for (const r of roles) for (const i of dotGroups(r.groups, r.countries).keys()) count.set(i, (count.get(i) ?? 0) + 1);
+  const max = Math.max(0, ...count.values());
+  return new Map([...count].map(([i, n]) => [i, Math.max(1, Math.ceil((n / max) * 4))]));
+}

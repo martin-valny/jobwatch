@@ -4,7 +4,7 @@ import { useTween } from "./motion";
 
 describe("useTween", () => {
   it("ticks to the new value", () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Date"] });
     window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as never;
     const { result, rerender } = renderHook(({ v }) => useTween(v, 200), { initialProps: { v: 0 } });
     rerender({ v: 50 });

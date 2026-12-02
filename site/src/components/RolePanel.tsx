@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef } from "react";
 import { DotMap } from "../map/DotMap";
 import { dotGroups } from "../map/dots";
 import { shortDate, webUrl, whereWords } from "../format";
-import { Evidence } from "./Evidence";
 import { GroupGlyph } from "./GroupGlyph";
 import type { Role } from "../types";
 
@@ -11,9 +10,37 @@ interface Props {
   onClose: () => void;
 }
 
-/** "ABOUT PROXIMA Proxima (formerly …" → "Proxima (formerly …": a posting's shouted company header is not news. */
+const SHOUTED = /^ABOUT\s+(?:[A-Z0-9&.'’-]+\s+)*(?=[A-Z][a-z])/;
+const HEADER = /^(?:job description\s*:?|(?:position summary|job summary|role overview|about (?:the )?(?:role|company|team|position|us)|overview|summary|the role)\s*:)\s*/i;
+
+/** A posting's opening headers are not news: "ABOUT PROXIMA …", "Position Summary: Job Description …". */
 export function trimBoilerplate(text: string): string {
-  return text.replace(/^ABOUT\s+(?:[A-Z0-9&.'’-]+\s+)*(?=[A-Z][a-z])/, "");
+  let out = text.trim();
+  for (let i = 0; i < 4; i++) {
+    const next = out.replace(SHOUTED, "").replace(HEADER, "");
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+/** The evidence split by where it came from: the location field, the application form, the posting's words. */
+export function parseEvidence(text: string): { location: string; form: string; quotes: string[] } {
+  const quotes = [...text.matchAll(/“([^”]+)”/g)].map((m) => m[1]);
+  const bare = text.replace(/;?\s*the posting says:.*$/s, "").replace(/“[^”]*”/g, "").trim();
+  const [loc, form = ""] = bare.split(/;?\s*application form:\s*/i);
+  return { location: loc.replace(/^Listed as:\s*/i, "").trim(), form: form.trim(), quotes };
+}
+
+function Sources({ text }: { text: string }) {
+  const { location, form, quotes } = parseEvidence(text);
+  return (
+    <dl className="sources">
+      {location && <><dt>From the location field</dt><dd>{location}</dd></>}
+      {form && <><dt>From the application form</dt><dd>{form}</dd></>}
+      {quotes.length > 0 && <><dt>From the posting</dt><dd>{quotes.map((q, i) => <q key={i}><mark>{q}</mark></q>)}</dd></>}
+    </dl>
+  );
 }
 
 /** The role, opened beside the list (full screen on a phone): where it can be done from and why, first. */
@@ -53,7 +80,7 @@ export function RolePanel({ role, onClose }: Props) {
       <h2 id="panel-title" ref={heading} tabIndex={-1}>{role.title}</h2>
       <section className="verdict" aria-label="Where it can be done from">
         <p className="verdict-line"><GroupGlyph group={role.groups[0] ?? "unclear"} />{where}</p>
-        {role.evidence && <p className="evidence"><Evidence text={role.evidence} className="" /></p>}
+        {role.evidence && <Sources text={role.evidence} />}
       </section>
       <DotMap className="panel-map" lit={lit} title={`Map: ${where}`} />
       {text && <p className="panel-text">{text}</p>}

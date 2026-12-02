@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_LAND_IDS } from "./regions";
-import { DOTS, DOT_H, DOT_W, dotGroups, dotRegion, litDots, rolesDots } from "./dots";
+import type { GroupId } from "../types";
+import { DOTS, DOT_H, DOT_W, dotGroups, dotRegion, litDots, rolesDensity, rolesDots } from "./dots";
 
 describe("dotted world map", () => {
   it("has dots on land only, inside the frame", () => {
@@ -56,5 +57,21 @@ describe("the map as a filter", () => {
     expect(dotRegion(DOTS.findIndex(([, , id]) => id === "276"))).toBe("europe");
     expect(dotRegion(DOTS.findIndex(([, , id]) => id === "124"))).toBe("us");
     expect(dotRegion(DOTS.findIndex(([, , id]) => id === "076"))).toBe("elsewhere");
+  });
+});
+
+describe("the map as density", () => {
+  it("is brighter where more of the shown roles can be done from", () => {
+    const de = DOTS.findIndex(([, , id]) => id === "276");
+    const us = DOTS.findIndex(([, , id]) => id === "840");
+    const br = DOTS.findIndex(([, , id]) => id === "076");
+    const roles: { groups: GroupId[]; countries: string[] }[] = [...Array(9)].map(() => ({ groups: ["us"], countries: [] }));
+    roles.push({ groups: ["europe"], countries: [] });
+    const m = rolesDensity(roles);
+    expect(m.get(us)).toBe(4);
+    expect(m.get(de)!).toBeGreaterThanOrEqual(1);
+    expect(m.get(de)!).toBeLessThan(4);
+    expect(m.has(br)).toBe(false);
+    expect(rolesDensity([]).size).toBe(0);
   });
 });

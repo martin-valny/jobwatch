@@ -5,7 +5,7 @@ import type { Lit } from "./dots";
 
 interface Props {
   /** Each lit dot's group; dots not in the map stay unlit. */
-  lit: Map<number, Lit | GroupId>;
+  lit: Map<number, Lit | GroupId | number>;
   title: string;
   className?: string;
   /** When given, the map is a filter: a click on a region toggles its group. */

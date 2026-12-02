@@ -26,6 +26,7 @@ describe("muted text", () => {
   it("stays readable in both themes", () => {
     const dark = css.slice(0, css.indexOf("@media (prefers-color-scheme: light)"));
     expect(ratio(token(dark, "text-4"), token(dark, "ground"))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(token(dark, "text-4"), token(dark, "raised"))).toBeGreaterThanOrEqual(4.5);   // a pressed empty chip
     expect(ratio(token(light, "text-4"), token(light, "ground"))).toBeGreaterThanOrEqual(4.5);
   });
 });

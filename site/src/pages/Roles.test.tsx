@@ -85,7 +85,8 @@ describe("Roles page", () => {
     fireEvent.click(screen.getByRole("button", { name: /ML Scientist/ }));
     const panel = screen.getByRole("dialog", { name: "ML Scientist" });
     expect(within(panel).getByText("Builds protein models.")).toBeInTheDocument();
-    expect(within(panel).getByText(/Listed as: Remote, Europe/)).toBeInTheDocument();
+    expect(within(panel).getByText("From the location field")).toBeInTheDocument();
+    expect(within(panel).getByText("Remote, Europe")).toBeInTheDocument();
     expect(within(panel).getByRole("img", { name: /Europe-wide/ })).toBeInTheDocument();
     const apply = within(panel).getByRole("link", { name: /Apply on Cradle/ });
     expect(apply).toHaveAttribute("href", "https://example.org/2");
@@ -165,14 +166,6 @@ describe("Roles page", () => {
     expect(all).toHaveTextContent(/All\s*·?\s*1$/);
   });
 
-  it("toggles a group by clicking its region on the map", async () => {
-    await show();
-    const europe = screen.getByRole("button", { name: /^Europe-wide/ });
-    expect(europe).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(document.querySelector('.filter-map [data-region="europe"]')!);
-    expect(europe).toHaveAttribute("aria-pressed", "false");
-  });
-
   it("opens with the placement and its evidence, and trims company boilerplate", async () => {
     await show();
     fireEvent.click(screen.getByRole("button", { name: /AI Biologist/ }));
@@ -200,22 +193,32 @@ describe("Roles page", () => {
     window.location.hash = "";
   });
 
-  it("shows the deciding words in the row", async () => {
-    await show();
-    const row = screen.getByText("AI Biologist").closest("[data-row]") as HTMLElement;
-    expect(within(row).getByText("Outside the US: contractor.").tagName).toBe("MARK");
-  });
-
-  it("labels a map region with its group and count when pointed at", async () => {
-    await show();
-    fireEvent.mouseOver(document.querySelector('.filter-map [data-region="europe"]')!);
-    expect(screen.getByText("Europe-wide · 4")).toBeInTheDocument();
-  });
-
   it("disables New when nothing is new", async () => {
     localStorage.setItem("jobwatch.prefs.v1", JSON.stringify({ lastVisit: "2026-12-05" }));
     await show();
     expect(screen.getByRole("button", { name: /^New/ })).toBeDisabled();
+  });
+
+  it("says where each placement came from", async () => {
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /AI Biologist/ }));
+    const panel = screen.getByRole("dialog", { name: "AI Biologist" });
+    expect(within(panel).getByText("From the location field")).toBeInTheDocument();
+    expect(within(panel).getByText("San Francisco (preferred)")).toBeInTheDocument();
+    expect(within(panel).getByText("From the posting")).toBeInTheDocument();
+    expect(within(panel).getByText("Outside the US: contractor.").tagName).toBe("MARK");
+  });
+
+  it("keeps rows steady: no evidence swapped in on hover", async () => {
+    await show();
+    const row = screen.getByText("AI Biologist").closest("[data-row]") as HTMLElement;
+    expect(within(row).queryByText("Outside the US: contractor.")).not.toBeInTheDocument();
+    expect(within(row).getByText("Latch")).toBeInTheDocument();
+  });
+
+  it("does not promise quotes in the intro", async () => {
+    await show();
+    expect(screen.getByRole("heading", { level: 1 }).parentElement!.textContent).not.toMatch(/quoting/i);
   });
 
   it("falls back to the posting excerpt when there is no summary", async () => {
