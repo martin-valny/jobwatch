@@ -124,6 +124,34 @@ describe("Roles page", () => {
     expect(screen.getByRole("dialog", { name: titles[1]! })).toBeInTheDocument();
   });
 
+  it("leaves Enter alone on buttons and links", async () => {
+    await show();
+    const row = screen.getByRole("button", { name: /ML Scientist/ });
+    fireEvent.click(row);
+    fireEvent.keyDown(window, { key: "Escape" });
+    const pill = screen.getByRole("button", { name: /^Europe-wide/ });
+    pill.focus();
+    fireEvent.keyDown(pill, { key: "Enter" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("is a real dialog on a phone: modal, focus kept inside, the page behind inert", async () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes("max-width: 720px"), media: q,
+      addEventListener() {}, removeEventListener() {} })) as never;
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /ML Scientist/ }));
+    const panel = screen.getByRole("dialog", { name: "ML Scientist" });
+    expect(panel).toHaveAttribute("aria-modal", "true");
+    expect(document.querySelector("main")).toHaveAttribute("inert");
+    const apply = within(panel).getByRole("link", { name: /Apply on Cradle/ });
+    apply.focus();
+    fireEvent.keyDown(apply, { key: "Tab" });
+    expect(document.activeElement).toBe(within(panel).getByRole("button", { name: "Close" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.querySelector("main")).not.toHaveAttribute("inert");
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
   it("falls back to the posting excerpt when there is no summary", async () => {
     await show();
     fireEvent.click(screen.getByRole("button", { name: /US & Canada/ }));

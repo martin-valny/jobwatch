@@ -95,7 +95,8 @@ export function Roles({ load, now: nowProp }: Props) {
         setCursor(next.key);
         if (open) setSelected(next.key);
         document.getElementById(rowId(next.key))?.scrollIntoView?.({ block: "nearest" });
-      } else if (e.key === "Enter" && cursor && !open) {
+      } else if (e.key === "Enter" && cursor && !open
+        && (document.activeElement === document.body || document.activeElement?.id === rowId(cursor))) {
         e.preventDefault();
         setSelected(cursor);
       }

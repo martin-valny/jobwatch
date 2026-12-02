@@ -12,13 +12,30 @@ interface Props {
 /** The role, opened beside the list (full screen on a phone). */
 export function RolePanel({ role, onClose }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const panel = useRef<HTMLElement>(null);
   useEffect(() => { heading.current?.focus(); }, [role.key]);
+  // On a phone the panel covers the page: it is modal, the page behind is inert, and Tab stays inside.
+  const sheet = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 720px)").matches;
+  useEffect(() => {
+    if (!sheet) return;
+    const behind = [...document.querySelectorAll("header.bar, main, footer")];
+    behind.forEach((el) => el.setAttribute("inert", ""));
+    return () => behind.forEach((el) => el.removeAttribute("inert"));
+  }, [sheet]);
+  const trap = (e: React.KeyboardEvent) => {
+    if (!sheet || e.key !== "Tab" || !panel.current) return;
+    const stops = [...panel.current.querySelectorAll<HTMLElement>("a[href], button")];
+    const [first, last] = [stops[0], stops[stops.length - 1]];
+    if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+  };
   const where = whereWords(role);
   const text = role.summary || role.excerpt;
   const posted = shortDate(role.posted);
   const link = webUrl(role.url);
   return (
-    <aside className="panel" role="dialog" aria-labelledby="panel-title">
+    <aside ref={panel} className="panel" role="dialog" aria-labelledby="panel-title" aria-modal={sheet || undefined}
+      onKeyDown={trap}>
       <div className="panel-head">
         <span className={`gdot g-${role.groups[0] ?? "unclear"}`} aria-hidden="true" />
         <span className="panel-where">{where}</span>
