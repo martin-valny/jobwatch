@@ -299,6 +299,25 @@ describe("Roles page", () => {
     expect(screen.getByRole("link", { name: /source code/i })).toHaveAttribute("href", expect.stringContaining("github.com"));
   });
 
+  it("shows only one group on Shift-click", async () => {
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /^US & Canada/ }), { shiftKey: true });
+    const pressed = screen.getAllByRole("button").filter((b) => b.getAttribute("data-group") && b.getAttribute("aria-pressed") === "true");
+    expect(pressed.map((b) => b.getAttribute("data-group"))).toEqual(["us"]);
+    expect(document.querySelector(".side-note")).toHaveTextContent("1 of 6 groups shown");
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(document.querySelector(".side-note")).toBeNull();
+  });
+
+  it("sorts by how open a role is, or by company", async () => {
+    await show();
+    const titles = () => [...document.querySelectorAll(".row-title")].map((b) => b.textContent);
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort roles" }), { target: { value: "where" } });
+    expect(["Computational Biologist", "AI Biologist"]).toContain(titles()[0]);   // Worldwide first
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort roles" }), { target: { value: "company" } });
+    expect(titles()[0]).toBe("ML Scientist");                                // Cradle is first A to Z
+  });
+
   it("offers a retry when the list cannot be loaded", async () => {
     const load = vi.fn().mockRejectedValueOnce(new Error("HTTP 404")).mockResolvedValue(snapshot());
     render(<Roles load={load} now={NOW} />);

@@ -66,6 +66,7 @@ export function RoleList({ roles, isFresh, selected, cursor, onOpen }: Props) {
             <span className="row-company">{r.company}</span>
             <span className="row-where" title={r.evidence || undefined}>{whereWords(r)}</span>
           </span>
+          {r.evidence && <span className="row-evidence">{r.evidence}</span>}
           <span className="row-date">{shortDate(r.posted)}</span>
         </li>
       ))}

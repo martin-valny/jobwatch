@@ -8,7 +8,7 @@ import { ListHead, RoleList, rowId, SkeletonList } from "../components/RoleList"
 import { RolePanel } from "../components/RolePanel";
 import { Toolbar } from "../components/Toolbar";
 import { longDate, REPO, stamp } from "../format";
-import { countByGroup, filterRoles, filtersFromHash, filtersToHash, GROUPS, isNew, isStale } from "../roles";
+import { countByGroup, filterRoles, filtersFromHash, filtersToHash, GROUPS, isNew, isStale, sortRoles, type SortKey } from "../roles";
 import { readPrefs, writePrefs, type Prefs } from "../storage";
 import type { GroupId, Role, Snapshot } from "../types";
 
@@ -28,6 +28,7 @@ export function Roles({ load, now: nowProp }: Props) {
   // A link's filters win over the remembered ones, so a shared view opens as it was shared.
   const [prefs, setPrefs] = useState<Prefs>(() => ({ ...initial, ...(filtersFromHash(window.location.hash) ?? {}) }));
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<SortKey>("new");
   const [selected, setSelected] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
 
@@ -62,8 +63,8 @@ export function Roles({ load, now: nowProp }: Props) {
 
   const visible = useMemo(() => (snap ? snap.roles.filter((r) => prefs.showBroad || !r.broad) : []), [snap, prefs.showBroad]);
   const shown = useMemo(
-    () => filterRoles(visible, { groups: prefs.groups, query, newOnly: prefs.newOnly, showBroad: prefs.showBroad }, lastVisit, now),
-    [visible, prefs, query, lastVisit, now]);
+    () => sortRoles(filterRoles(visible, { groups: prefs.groups, query, newOnly: prefs.newOnly, showBroad: prefs.showBroad }, lastVisit, now), sort),
+    [visible, prefs, query, lastVisit, now, sort]);
   // Counts tell the truth about what is shown: chips count the roles the search and New keep (whatever the
   // groups), All and New count what the groups and the search keep.
   const base = { query, showBroad: prefs.showBroad };
@@ -174,13 +175,14 @@ export function Roles({ load, now: nowProp }: Props) {
         </Notice>
       )}
       <div className={open ? "app has-panel" : "app"}>
-        <Filters counts={chipCounts} on={prefs.groups} onToggle={toggle} onAll={() => update({ groups: GROUPS.map((g) => g.id) })} />
+        <Filters counts={chipCounts} on={prefs.groups} onToggle={toggle} onSolo={(g) => update({ groups: [g] })} onAll={() => update({ groups: GROUPS.map((g) => g.id) })} />
         <main className="list">
           <h1 className="visually-hidden">Remote roles in computational biology</h1>
-          <Toolbar query={query} onQuery={setQuery} newOnly={prefs.newOnly} onNewOnly={(v) => update({ newOnly: v })}
+          <Toolbar sort={sort} onSort={setSort} query={query} onQuery={setQuery} newOnly={prefs.newOnly} onNewOnly={(v) => update({ newOnly: v })}
             newCount={newCount} showBroad={prefs.showBroad} onShowBroad={(v) => update({ showBroad: v })} />
           <p className="intro">
             {snap.boards_read.toLocaleString("en-GB")} boards read · sorted by where you can work from · <a href="#/how-it-works">How it works</a>
+            <span className="intro-updated"> · Updated {stamp(snap.generated)}</span>
           </p>
           <ListHead count={shown.length} />
           {shown.length > 0 ? (

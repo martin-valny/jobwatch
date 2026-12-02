@@ -138,11 +138,14 @@ glyphs are 14px outlined circles with a filled wedge.
 ## Components
 
 ### Sidebar group
-- A 30px line: 16px ring glyph, name, count. Shown groups carry the press tint; hidden groups are dimmed to 55%; empty groups use text-4. When fewer than all six are shown, "N of 6 groups shown · Show all" appears under the list.
+- A 30px line: 16px ring glyph, name, count. Shown groups carry the press tint; hidden groups are dimmed to 55%; Shift- or Alt-click shows only that group; empty groups use text-4. When fewer than all six are shown, "N of 6 groups shown · Show all" appears under the list.
 
 ### Toggle (New, Broader matches, Try again)
 - 30px, 6px radius, 1px strong hairline, text-3. Pressed: press tint and full-strength text. One control style for
   every filter outside the sidebar.
+
+### Sort
+- A select styled as a toggle: New first (default), Most open first, Company A–Z.
 
 ### Search
 - 30px field on the raised surface; accent border and 3px wash on focus; a `/` key hint.
