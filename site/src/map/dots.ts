@@ -31,14 +31,18 @@ export function dotGroups(groups: GroupId[], countries: string[]): Map<number, G
   return out;
 }
 
-/** The dots the shown roles cover, each with its group (the narrowest one wins, as in dotGroups). */
-export function rolesDots(roles: { groups: GroupId[]; countries: string[] }[]): Map<number, GroupId> {
-  const out = new Map<number, GroupId>();
-  const rank = (g: GroupId) => PRECEDENCE.indexOf(g);
+export type Lit = GroupId | "dim";
+
+/** The dots the shown roles cover. With `active`, dots of a group switched on keep its group (bright) and the
+ * roles' other places are "dim": a role open in Europe or the US lights the US dimly when only Europe is on. */
+export function rolesDots(roles: { groups: GroupId[]; countries: string[] }[], active?: GroupId[]): Map<number, Lit> {
+  const out = new Map<number, Lit>();
+  const rank = (g: Lit) => (g === "dim" ? PRECEDENCE.length : PRECEDENCE.indexOf(g));
   for (const r of roles) {
     for (const [i, g] of dotGroups(r.groups, r.countries)) {
+      const v: Lit = !active || active.includes(g) ? g : "dim";
       const had = out.get(i);
-      if (!had || rank(g) < rank(had)) out.set(i, g);
+      if (!had || rank(v) < rank(had)) out.set(i, v);
     }
   }
   return out;

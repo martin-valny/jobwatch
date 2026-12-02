@@ -44,6 +44,14 @@ describe("the map as a filter", () => {
     expect(rolesDots([]).size).toBe(0);
   });
 
+  it("lights the picked groups fully and the roles' other places dimly", () => {
+    const de = DOTS.findIndex(([, , id]) => id === "276");
+    const us = DOTS.findIndex(([, , id]) => id === "840");
+    const m = rolesDots([{ groups: ["europe", "us"], countries: [] }], ["europe"]);
+    expect(m.get(de)).toBe("europe");
+    expect(m.get(us)).toBe("dim");
+  });
+
   it("knows which group a clicked region belongs to", () => {
     expect(dotRegion(DOTS.findIndex(([, , id]) => id === "276"))).toBe("europe");
     expect(dotRegion(DOTS.findIndex(([, , id]) => id === "124"))).toBe("us");

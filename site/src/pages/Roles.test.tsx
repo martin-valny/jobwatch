@@ -33,7 +33,7 @@ async function show(snap: Snapshot | Error = snapshot()) {
   return screen.findByRole("heading", { level: 1 });
 }
 
-afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
 
 describe("Roles page", () => {
   it("shows the legend in order with counts, Worldwide and Europe-wide on", async () => {
@@ -43,7 +43,7 @@ describe("Roles page", () => {
     expect(buttons.map((b) => b.getAttribute("data-group")))
       .toEqual(["worldwide", "europe", "countries", "us", "elsewhere", "unclear"]);
     expect(buttons.map((b) => b.getAttribute("aria-pressed")))
-      .toEqual(["true", "true", "false", "false", "false", "false"]);
+      .toEqual(["true", "true", "true", "true", "true", "false"]);   // all but Unclear
     expect(buttons[3]).toHaveTextContent("2");
   });
 
@@ -58,16 +58,17 @@ describe("Roles page", () => {
 
   it("filters by group and updates the count", async () => {
     await show();
-    expect(screen.queryByText("Bioinformatics Scientist")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /US & Canada/ }));
     expect(screen.getByText("Bioinformatics Scientist")).toBeInTheDocument();
     expect(screen.getByText(/^7 roles · /)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^US & Canada/ }));
+    expect(screen.queryByText("Bioinformatics Scientist")).not.toBeInTheDocument();
+    expect(screen.getByText(/^6 roles · /)).toBeInTheDocument();
   });
 
   it("says what hides everything and offers to show all groups", async () => {
     await show();
-    fireEvent.click(screen.getByRole("button", { name: /^Worldwide/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Europe-wide/ }));
+    for (const g of [/^Worldwide/, /^Europe-wide/, /^Specific countries/, /^US & Canada/, /^Outside Europe/])
+      fireEvent.click(screen.getByRole("button", { name: g }));
     expect(screen.getByText("No roles match: every group is switched off.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show all groups" }));
     expect(screen.getByText("Bioinformatics Scientist")).toBeInTheDocument();
@@ -157,11 +158,11 @@ describe("Roles page", () => {
   it("counts follow the filters", async () => {
     await show();
     const all = screen.getByRole("button", { name: /^All/ });
-    expect(all).toHaveTextContent(/All\s*·?\s*6$/);                          // worldwide + europe roles
+    expect(all).toHaveTextContent(/All\s*·?\s*7$/);                          // every group but Unclear
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Natera" } });
     expect(screen.getByRole("button", { name: /^US & Canada/ })).toHaveTextContent(/1$/);
     expect(screen.getByRole("button", { name: /^Europe-wide/ })).toHaveTextContent(/0$/);
-    expect(all).toHaveTextContent(/All\s*·?\s*0$/);
+    expect(all).toHaveTextContent(/All\s*·?\s*1$/);
   });
 
   it("toggles a group by clicking its region on the map", async () => {
@@ -188,9 +189,37 @@ describe("Roles page", () => {
     expect(screen.getByRole("contentinfo")).toHaveTextContent(/search.*move.*open.*close/i);
   });
 
+  it("keeps the filters in the link", async () => {
+    window.location.hash = "#/?g=us&new=1";
+    await show();
+    const pressed = screen.getAllByRole("button").filter((b) => b.getAttribute("data-group") && b.getAttribute("aria-pressed") === "true");
+    expect(pressed.map((b) => b.getAttribute("data-group"))).toEqual(["us"]);
+    expect(screen.getByRole("button", { name: /^New/ })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: /^Europe-wide/ }));
+    expect(window.location.hash).toBe("#/?g=europe,us&new=1");
+    window.location.hash = "";
+  });
+
+  it("shows the deciding words in the row", async () => {
+    await show();
+    const row = screen.getByText("AI Biologist").closest("[data-row]") as HTMLElement;
+    expect(within(row).getByText("Outside the US: contractor.").tagName).toBe("MARK");
+  });
+
+  it("labels a map region with its group and count when pointed at", async () => {
+    await show();
+    fireEvent.mouseOver(document.querySelector('.filter-map [data-region="europe"]')!);
+    expect(screen.getByText("Europe-wide · 4")).toBeInTheDocument();
+  });
+
+  it("disables New when nothing is new", async () => {
+    localStorage.setItem("jobwatch.prefs.v1", JSON.stringify({ lastVisit: "2026-12-05" }));
+    await show();
+    expect(screen.getByRole("button", { name: /^New/ })).toBeDisabled();
+  });
+
   it("falls back to the posting excerpt when there is no summary", async () => {
     await show();
-    fireEvent.click(screen.getByRole("button", { name: /US & Canada/ }));
     fireEvent.click(screen.getByRole("button", { name: /Bioinformatics Scientist/ }));
     expect(screen.getByText("Analyses tumour DNA.")).toBeInTheDocument();
   });
@@ -212,8 +241,9 @@ describe("Roles page", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
     await show();
-    fireEvent.click(screen.getByRole("button", { name: /US & Canada/ }));
     expect(screen.getByText("Bioinformatics Scientist")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^US & Canada/ }));
+    expect(screen.queryByText("Bioinformatics Scientist")).not.toBeInTheDocument();
   });
 
   it("remembers the day of the data seen, not the visitor's clock", async () => {

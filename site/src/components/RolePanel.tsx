@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { DotMap } from "../map/DotMap";
 import { dotGroups } from "../map/dots";
 import { shortDate, webUrl, whereWords } from "../format";
+import { Evidence } from "./Evidence";
 import { GroupGlyph } from "./GroupGlyph";
 import type { Role } from "../types";
 
@@ -13,16 +14,6 @@ interface Props {
 /** "ABOUT PROXIMA Proxima (formerly …" → "Proxima (formerly …": a posting's shouted company header is not news. */
 export function trimBoilerplate(text: string): string {
   return text.replace(/^ABOUT\s+(?:[A-Z0-9&.'’-]+\s+)*(?=[A-Z][a-z])/, "");
-}
-
-/** The evidence with every quoted passage marked, so the deciding words stand out. */
-function Evidence({ text }: { text: string }) {
-  const parts = text.split(/(“[^”]+”)/g).filter(Boolean);
-  return (
-    <p className="evidence">
-      {parts.map((p, i) => (p.startsWith("“") ? <q key={i}><mark>{p.slice(1, -1)}</mark></q> : <span key={i}>{p}</span>))}
-    </p>
-  );
 }
 
 /** The role, opened beside the list (full screen on a phone): where it can be done from and why, first. */
@@ -62,7 +53,7 @@ export function RolePanel({ role, onClose }: Props) {
       <h2 id="panel-title" ref={heading} tabIndex={-1}>{role.title}</h2>
       <section className="verdict" aria-label="Where it can be done from">
         <p className="verdict-line"><GroupGlyph group={role.groups[0] ?? "unclear"} />{where}</p>
-        {role.evidence && <Evidence text={role.evidence} />}
+        {role.evidence && <p className="evidence"><Evidence text={role.evidence} className="" /></p>}
       </section>
       <DotMap className="panel-map" lit={lit} title={`Map: ${where}`} />
       {text && <p className="panel-text">{text}</p>}

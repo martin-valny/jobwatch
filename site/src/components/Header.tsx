@@ -11,7 +11,8 @@ export function Header({ current, meta }: Props) {
       <a className="brand" href="#/">
         <svg viewBox="0 0 14 14" width="16" height="16" aria-hidden="true">
           <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" strokeWidth="1.25" />
-          <path d="M7 7V2.5A4.5 4.5 0 1 1 2.5 7Z" fill="currentColor" />
+          <circle cx="7" cy="7" r="3" fill="none" stroke="currentColor" strokeWidth="1.25" />
+          <circle cx="7" cy="7" r="0.9" fill="currentColor" />
         </svg>
         jobwatch
       </a>

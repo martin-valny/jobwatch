@@ -21,7 +21,8 @@ export function Toolbar({ query, onQuery, newOnly, onNewOnly, newCount, total, s
       </label>
       <div className="segmented" role="group" aria-label="Which roles">
         <button type="button" aria-pressed={!newOnly} onClick={() => onNewOnly(false)}>All<span>{total.toLocaleString("en-GB")}</span></button>
-        <button type="button" aria-pressed={newOnly} onClick={() => onNewOnly(true)}>New<span>{newCount.toLocaleString("en-GB")}</span></button>
+        <button type="button" aria-pressed={newOnly} disabled={newCount === 0 && !newOnly} onClick={() => onNewOnly(true)}
+          title={newCount === 0 ? "Nothing new since your last visit" : undefined}>New<span>{newCount.toLocaleString("en-GB")}</span></button>
       </div>
       <button type="button" className="toggle" aria-pressed={showBroad} onClick={() => onShowBroad(!showBroad)}
         title="Titles that only a looser filter accepts; less relevant">

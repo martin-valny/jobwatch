@@ -1,5 +1,8 @@
+import { useLayoutEffect, useRef } from "react";
 import type { Role } from "../types";
+import { prefersReducedMotion } from "../motion";
 import { shortDate, whereWords } from "../format";
+import { Evidence } from "./Evidence";
 import { GroupGlyph } from "./GroupGlyph";
 
 interface Props {
@@ -14,10 +17,28 @@ export const rowId = (key: string) => `row-${key.replace(/[^a-zA-Z0-9_-]/g, "-")
 
 /** One line per role. The title is the button; the whole line answers the pointer. */
 export function RoleList({ roles, isFresh, selected, cursor, onOpen }: Props) {
+  // FLIP: after a filter change, roles that stay slide from where they were; roles that arrive fade in.
+  const els = useRef(new Map<string, HTMLLIElement>());
+  const before = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const now = new Map<string, number>();
+    els.current.forEach((el, key) => now.set(key, el.getBoundingClientRect().top));
+    if (!prefersReducedMotion() && before.current.size) {
+      now.forEach((top, key) => {
+        const el = els.current.get(key);
+        if (!el || typeof el.animate !== "function") return;
+        const was = before.current.get(key);
+        if (was === undefined) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
+        else if (Math.abs(was - top) > 1)
+          el.animate([{ transform: `translateY(${was - top}px)` }, { transform: "none" }], { duration: 240, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+      });
+    }
+    before.current = now;
+  });
   return (
     <ul className="rows">
       {roles.map((r) => (
-        <li key={r.key} data-row className={[
+        <li key={r.key} data-row ref={(el) => { if (el) els.current.set(r.key, el); else els.current.delete(r.key); }} className={[
           "row", r.key === selected ? "is-open" : "", r.key === cursor ? "is-cursor" : ""].join(" ").trim()}
         >
           <GroupGlyph group={r.groups[0] ?? "unclear"} className="row-glyph" />
@@ -34,6 +55,7 @@ export function RoleList({ roles, isFresh, selected, cursor, onOpen }: Props) {
             <span className="row-company">{r.company}</span>
             <span className="row-where">{whereWords(r)}</span>
           </span>
+          {r.evidence && <Evidence text={r.evidence} brief className="row-evidence" />}
           <span className="row-date">{shortDate(r.posted)}</span>
         </li>
       ))}
