@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { filterRoles, isNew, isStale, type Filters } from "./roles";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { filterRoles, loadSnapshot, isNew, isStale, type Filters } from "./roles";
 import type { Role } from "./types";
 
 function role(over: Partial<Role>): Role {
@@ -68,5 +68,26 @@ describe("isStale", () => {
   it("is true after 48 hours", () => {
     expect(isStale("2026-11-29T05:00:00Z", new Date("2026-12-01T06:00:00Z"))).toBe(true);
     expect(isStale("2026-11-29T07:00:00Z", new Date("2026-12-01T06:00:00Z"))).toBe(false);
+  });
+});
+
+describe("loadSnapshot in development", () => {
+  const sample = { generated: "2026-12-02T05:00:00Z", boards_read: 1, counts: {}, roles: [] };
+  const reply = (body: string, type: string, status = 200) => new Response(body, { status, headers: { "content-type": type } });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("falls back to the sample when jobs.json is answered with index.html and HTTP 200", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => u === "jobs.json" ? reply("<!doctype html>", "text/html") : reply(JSON.stringify(sample), "application/json")));
+    expect((await loadSnapshot()).boards_read).toBe(1);
+  });
+
+  it("falls back when the body is not JSON whatever its content-type says", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => u === "jobs.json" ? reply("<!doctype html>", "application/json") : reply(JSON.stringify(sample), "application/json")));
+    expect((await loadSnapshot()).boards_read).toBe(1);
+  });
+
+  it("reads jobs.json when it is JSON", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => reply(JSON.stringify({ ...sample, boards_read: 5 }), "application/json")));
+    expect((await loadSnapshot()).boards_read).toBe(5);
   });
 });

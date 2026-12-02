@@ -4,13 +4,11 @@ import { prefersReducedMotion } from "../motion";
 import { Filters } from "../components/Filters";
 import { Header } from "../components/Header";
 import { Notice } from "../components/Notice";
-import { RoleList, rowId, SkeletonList } from "../components/RoleList";
+import { ListHead, RoleList, rowId, SkeletonList } from "../components/RoleList";
 import { RolePanel } from "../components/RolePanel";
 import { Toolbar } from "../components/Toolbar";
-import { DotMap } from "../map/DotMap";
-import { rolesDensity } from "../map/dots";
-import { longDate, plural, REPO, stamp } from "../format";
-import { countByGroup, filterRoles, filtersFromHash, filtersToHash, GROUPS, isNew, isStale } from "../roles";
+import { longDate, REPO, stamp } from "../format";
+import { countByGroup, filterRoles, filtersFromHash, filtersToHash, GROUPS, isNew, isStale, sortRoles, type SortKey } from "../roles";
 import { readPrefs, writePrefs, type Prefs } from "../storage";
 import type { GroupId, Role, Snapshot } from "../types";
 
@@ -20,15 +18,22 @@ interface Props {
 }
 
 const SEEN_AFTER_MS = 10_000;
+const SORTED: Record<SortKey, string> = {
+  new: "new first, then most recently posted",
+  where: "most widely open first",
+  company: "by company, A to Z",
+};
 
 export function Roles({ load, now: nowProp }: Props) {
   const [now] = useState(() => nowProp ?? new Date());
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [initial] = useState(readPrefs);            // lastVisit as it was when the page opened
   // A link's filters win over the remembered ones, so a shared view opens as it was shared.
   const [prefs, setPrefs] = useState<Prefs>(() => ({ ...initial, ...(filtersFromHash(window.location.hash) ?? {}) }));
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<SortKey>("new");
   const [selected, setSelected] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
 
@@ -36,7 +41,7 @@ export function Roles({ load, now: nowProp }: Props) {
     let live = true;
     load().then((s) => live && setSnap(s), () => live && setFailed(true));
     return () => { live = false; };
-  }, [load]);
+  }, [load, attempt]);
 
   // Filters are saved as they change; the visit date is kept as last stored (see below), never rolled back.
   useEffect(() => {
@@ -63,8 +68,8 @@ export function Roles({ load, now: nowProp }: Props) {
 
   const visible = useMemo(() => (snap ? snap.roles.filter((r) => prefs.showBroad || !r.broad) : []), [snap, prefs.showBroad]);
   const shown = useMemo(
-    () => filterRoles(visible, { groups: prefs.groups, query, newOnly: prefs.newOnly, showBroad: prefs.showBroad }, lastVisit, now),
-    [visible, prefs, query, lastVisit, now]);
+    () => sortRoles(filterRoles(visible, { groups: prefs.groups, query, newOnly: prefs.newOnly, showBroad: prefs.showBroad }, lastVisit, now), sort),
+    [visible, prefs, query, lastVisit, now, sort]);
   // Counts tell the truth about what is shown: chips count the roles the search and New keep (whatever the
   // groups), All and New count what the groups and the search keep.
   const base = { query, showBroad: prefs.showBroad };
@@ -74,7 +79,6 @@ export function Roles({ load, now: nowProp }: Props) {
   const inGroups = useMemo(() => filterRoles(visible, { ...base, groups: prefs.groups, newOnly: false }, lastVisit, now),
     [visible, query, prefs.groups, prefs.showBroad, lastVisit, now]);  // eslint-disable-line react-hooks/exhaustive-deps
   const newCount = useMemo(() => inGroups.filter((r) => isNew(r, lastVisit, now)).length, [inGroups, lastVisit, now]);
-  const lit = useMemo(() => rolesDensity(shown), [shown]);
   const open = shown.find((r) => r.key === selected) ?? null;
 
   // A role filtered away takes its panel (and the keyboard cursor) with it.
@@ -146,9 +150,10 @@ export function Roles({ load, now: nowProp }: Props) {
       <>
         <Header current="roles" />
         <main className="page">
-          <Notice tone="warn">
+          <Notice tone="error">
             <p>The role list could not be loaded.</p>
             <p>Try again in a minute, or read the <a href={REPO}>source code and the daily reports on GitHub</a>.</p>
+            <button type="button" className="toggle" onClick={() => { setFailed(false); setAttempt((n) => n + 1); }}>Try again</button>
           </Notice>
         </main>
       </>
@@ -174,43 +179,37 @@ export function Roles({ load, now: nowProp }: Props) {
           closed since.
         </Notice>
       )}
-      <main className={open ? "page has-panel" : "page"}>
-        <section className="intro">
-          <h1>Remote roles in computational biology</h1>
-          <p className="lede">
-            Every morning jobwatch reads {plural(snap.boards_read, "job board")} and sorts each role by where it can be
-            done from, showing what in the posting decided it.
+      <div className={open ? "app has-panel" : "app"}>
+        <Filters counts={chipCounts} on={prefs.groups} onToggle={toggle} onSolo={(g) => update({ groups: [g] })} onAll={() => update({ groups: GROUPS.map((g) => g.id) })} />
+        <main className="list">
+          <h1 className="visually-hidden">Remote roles in computational biology</h1>
+          <Toolbar sort={sort} onSort={setSort} query={query} onQuery={setQuery} newOnly={prefs.newOnly} onNewOnly={(v) => update({ newOnly: v })}
+            newCount={newCount} showBroad={prefs.showBroad} onShowBroad={(v) => update({ showBroad: v })} />
+          <p className="intro">
+            {snap.boards_read.toLocaleString("en-GB")} boards read · {SORTED[sort]} · <a href="#/how-it-works">How it works</a>
+            <span className="intro-updated"> · Updated {stamp(snap.generated)}</span>
           </p>
-        </section>
-        <figure className="map-band">
-          <DotMap className="density-map" lit={lit} title={`Where the ${plural(shown.length, "role")} shown can be done from`} />
-          <figcaption className="map-label">Brighter where more of these roles can be done from</figcaption>
-        </figure>
-        <Filters counts={chipCounts} on={prefs.groups} onToggle={toggle} />
-        <Toolbar query={query} onQuery={setQuery} newOnly={prefs.newOnly} onNewOnly={(v) => update({ newOnly: v })}
-          newCount={newCount} total={inGroups.length} showBroad={prefs.showBroad} onShowBroad={(v) => update({ showBroad: v })} />
-        <p className="count" aria-live="polite">
-          {plural(shown.length, "role")}{shown.length > 1 ? " · new first, then most recently posted" : ""}
-        </p>
-        {shown.length > 0 ? (
-          <RoleList roles={shown}
-            isFresh={(r: Role) => isNew(r, lastVisit, now)} selected={selected} cursor={cursor}
-            onOpen={(r) => { setCursor(r.key); openRole(r.key === selected ? null : r.key); }} />
-        ) : groupsOff ? (
-          <Notice>
-            <p>No roles match: every group is switched off.</p>
-            <button type="button" className="link-button" onClick={() => update({ groups: GROUPS.map((g) => g.id) })}>Show all groups</button>
-          </Notice>
-        ) : (
-          <Notice>
-            <p>No roles match {query ? `“${query}” in the groups switched on` : "the groups switched on"}{prefs.newOnly ? " among the new ones" : ""}.</p>
-            <button type="button" className="link-button"
-              onClick={() => { setQuery(""); update({ newOnly: false, groups: GROUPS.map((g) => g.id) }); }}>Show every role</button>
-          </Notice>
-        )}
-      </main>
-      {open && <RolePanel role={open} onClose={close} />}
-      <footer className={open ? "foot has-panel" : "foot"}>
+          <ListHead count={shown.length} />
+          {shown.length > 0 ? (
+            <RoleList roles={shown}
+              isFresh={(r: Role) => isNew(r, lastVisit, now)} selected={selected} cursor={cursor}
+              onOpen={(r) => { setCursor(r.key); openRole(r.key === selected ? null : r.key); }} />
+          ) : groupsOff ? (
+            <Notice>
+              <p>No roles match: every group is switched off.</p>
+              <button type="button" className="link-button" onClick={() => update({ groups: GROUPS.map((g) => g.id) })}>Show all groups</button>
+            </Notice>
+          ) : (
+            <Notice>
+              <p>No roles match {query ? `“${query}” in the groups switched on` : "the groups switched on"}{prefs.newOnly ? " among the new ones" : ""}.</p>
+              <button type="button" className="link-button"
+                onClick={() => { setQuery(""); update({ newOnly: false, groups: GROUPS.map((g) => g.id) }); }}>Show every role</button>
+            </Notice>
+          )}
+        </main>
+        {open && <RolePanel role={open} onClose={close} />}
+      </div>
+      <footer className="foot">
         <p>jobwatch reads public job boards once a day and links to each posting; it never applies for you.</p>
         <p className="shortcuts"><kbd>/</kbd> search <kbd>j</kbd><kbd>k</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close</p>
         <p><a href={REPO}>Source code on GitHub</a></p>

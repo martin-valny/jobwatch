@@ -52,7 +52,7 @@ export function RolePanel({ role, onClose }: Props) {
   const sheet = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 720px)").matches;
   useEffect(() => {
     if (!sheet) return;
-    const behind = [...document.querySelectorAll("header.bar, main, footer")];
+    const behind = [...document.querySelectorAll("header.bar, .side, main, footer")];
     behind.forEach((el) => el.setAttribute("inert", ""));
     return () => behind.forEach((el) => el.removeAttribute("inert"));
   }, [sheet]);

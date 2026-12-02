@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { Role } from "../types";
 import { prefersReducedMotion } from "../motion";
-import { shortDate, whereWords } from "../format";
+import { plural, shortDate, whereWords } from "../format";
 import { GroupGlyph } from "./GroupGlyph";
 
 interface Props {
@@ -13,6 +13,18 @@ interface Props {
 }
 
 export const rowId = (key: string) => `row-${key.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+
+/** The column titles; the first also says how many roles are listed. */
+export function ListHead({ count }: { count: number }) {
+  return (
+    <div className="cols">
+      <span className="cols-title" aria-live="polite">{plural(count, "role")}</span>
+      <span className="cols-company">Company</span>
+      <span className="cols-where">Where</span>
+      <span className="cols-date">Posted</span>
+    </div>
+  );
+}
 
 /** One line per role. The title is the button; the whole line answers the pointer. */
 export function RoleList({ roles, isFresh, selected, cursor, onOpen }: Props) {
@@ -46,14 +58,15 @@ export function RoleList({ roles, isFresh, selected, cursor, onOpen }: Props) {
               aria-expanded={r.key === selected} onClick={() => onOpen(r)}>
               {r.title}
             </button>
-            {isFresh(r) && <span className="tag tag-new">New</span>}
+            {isFresh(r) && <span className="new-dot" title="New"><span className="visually-hidden">New</span></span>}
             {r.student && <span className="tag">Student / intern</span>}
             {r.broad && <span className="tag tag-quiet">Broader match</span>}
           </span>
           <span className="row-meta">
             <span className="row-company">{r.company}</span>
-            <span className="row-where">{whereWords(r)}</span>
+            <span className="row-where" title={r.evidence || undefined}>{whereWords(r)}</span>
           </span>
+          {r.evidence && <span className="row-evidence">{r.evidence}</span>}
           <span className="row-date">{shortDate(r.posted)}</span>
         </li>
       ))}

@@ -9,7 +9,7 @@ export const GROUPS: { id: GroupId; label: string }[] = [
   { id: "unclear", label: "Unclear" },
 ];
 
-/** A first visit shows every group but Unclear: a cold visitor sees the whole list, sorted by where. */
+/** A first visit shows every group but Unclear: a cold visitor sees the whole list, each role placed in its group. */
 export const DEFAULT_GROUPS: GroupId[] = ["worldwide", "europe", "countries", "us", "elsewhere"];
 const NEW_DAYS = 7;
 const STALE_HOURS = 48;
@@ -55,14 +55,21 @@ export function filterRoles(roles: Role[], f: Filters, lastVisit: string | null,
     || a.title.localeCompare(b.title));
 }
 
-/** The day's snapshot. In development, without a real jobs.json, the synthetic sample is used. */
+/** The day's snapshot. In development, without a real jobs.json, the synthetic sample is used. Vite answers a
+ * missing file with index.html and HTTP 200, so a reply that is not JSON counts as missing too. */
 export async function loadSnapshot(url = "jobs.json"): Promise<Snapshot> {
-  const res = await fetch(url);              // index.html preloads jobs.json; this picks it up
-  if (!res.ok) {
-    if (import.meta.env.DEV && url === "jobs.json") return loadSnapshot("jobs.sample.json");
-    throw new Error(`jobs.json: HTTP ${res.status}`);
+  const dev = import.meta.env.DEV && url === "jobs.json";
+  let status = 0;
+  try {
+    const res = await fetch(url);              // index.html preloads jobs.json; this picks it up
+    status = res.status;
+    const type = res.headers?.get?.("content-type") ?? "";
+    if (res.ok && !/html/i.test(type)) return (await res.json()) as Snapshot;
+  } catch {
+    // not JSON, or no network: handled below
   }
-  return (await res.json()) as Snapshot;
+  if (dev) return loadSnapshot("jobs.sample.json");
+  throw new Error(`${url}: HTTP ${status}`);
 }
 
 /** How many of these roles are in each group (a role in two groups counts in both). */
@@ -87,4 +94,17 @@ export function filtersFromHash(hash: string): { groups: GroupId[]; newOnly: boo
   const ids = new Set<string>(GROUPS.map((x) => x.id));
   return { groups: (p.get("g") ?? "").split(",").filter((g): g is GroupId => ids.has(g)),
     newOnly: p.get("new") === "1", showBroad: p.get("broad") === "1" };
+}
+
+export type SortKey = "new" | "where" | "company";
+
+/** The list in the visitor's order. "new" is the default order filterRoles already gives (new first, then most
+ * recent); "where" puts the most widely open groups first, newest within a group; "company" is A to Z. */
+export function sortRoles(roles: Role[], key: SortKey): Role[] {
+  if (key === "new") return roles;
+  const rank = (r: Role) => Math.min(...r.groups.map((g) => GROUPS.findIndex((x) => x.id === g)).filter((i) => i >= 0), GROUPS.length);
+  const by = key === "where"
+    ? (a: Role, b: Role) => rank(a) - rank(b)
+    : (a: Role, b: Role) => a.company.localeCompare(b.company);
+  return [...roles].sort((a, b) => by(a, b) || (b.first_seen > a.first_seen ? 1 : b.first_seen < a.first_seen ? -1 : 0));
 }

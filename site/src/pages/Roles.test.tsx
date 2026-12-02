@@ -38,7 +38,7 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); window.
 describe("Roles page", () => {
   it("shows the legend in order with counts, Worldwide and Europe-wide on", async () => {
     await show();
-    const legend = screen.getByRole("group", { name: /where the role can be done from/i });
+    const legend = screen.getByRole("group", { name: /where the role can be done from/i });   // the sidebar
     const buttons = within(legend).getAllByRole("button");
     expect(buttons.map((b) => b.getAttribute("data-group")))
       .toEqual(["worldwide", "europe", "countries", "us", "elsewhere", "unclear"]);
@@ -59,10 +59,10 @@ describe("Roles page", () => {
   it("filters by group and updates the count", async () => {
     await show();
     expect(screen.getByText("Bioinformatics Scientist")).toBeInTheDocument();
-    expect(screen.getByText(/^7 roles · /)).toBeInTheDocument();
+    expect(screen.getByText("7 roles")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^US & Canada/ }));
     expect(screen.queryByText("Bioinformatics Scientist")).not.toBeInTheDocument();
-    expect(screen.getByText(/^6 roles · /)).toBeInTheDocument();
+    expect(screen.getByText("6 roles")).toBeInTheDocument();
   });
 
   it("says what hides everything and offers to show all groups", async () => {
@@ -158,12 +158,11 @@ describe("Roles page", () => {
 
   it("counts follow the filters", async () => {
     await show();
-    const all = screen.getByRole("button", { name: /^All/ });
-    expect(all).toHaveTextContent(/All\s*·?\s*7$/);                          // every group but Unclear
+    expect(screen.getByText("7 roles")).toBeInTheDocument();                  // every group but Unclear
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Natera" } });
     expect(screen.getByRole("button", { name: /^US & Canada/ })).toHaveTextContent(/1$/);
     expect(screen.getByRole("button", { name: /^Europe-wide/ })).toHaveTextContent(/0$/);
-    expect(all).toHaveTextContent(/All\s*·?\s*1$/);
+    expect(screen.getByText("1 role")).toBeInTheDocument();
   });
 
   it("opens with the placement and its evidence, and trims company boilerplate", async () => {
@@ -216,9 +215,40 @@ describe("Roles page", () => {
     expect(within(row).getByText("Latch")).toBeInTheDocument();
   });
 
-  it("does not promise quotes in the intro", async () => {
+  it("opens with the list, one intro line and no hero or map", async () => {
     await show();
-    expect(screen.getByRole("heading", { level: 1 }).parentElement!.textContent).not.toMatch(/quoting/i);
+    const intro = screen.getByText(/boards read/);
+    expect(intro).toHaveTextContent("9,859 boards read · new first, then most recently posted · How it works");
+    expect(within(intro).getByRole("link", { name: "How it works" })).toHaveAttribute("href", "#/how-it-works");
+    expect(intro.textContent).not.toMatch(/quoting/i);
+    expect(document.querySelector(".dotmap, .map-band, .lede")).toBeNull();
+    for (const col of ["Company", "Where", "Posted"]) expect(screen.getByText(col)).toBeInTheDocument();
+  });
+
+  it("marks new roles with a dot, not a tag, and always shows where", async () => {
+    await show();
+    const row = screen.getByText("ML Scientist").closest("[data-row]") as HTMLElement;
+    expect(row.querySelector(".new-dot")).not.toBeNull();
+    expect(row.querySelector(".tag-new")).toBeNull();
+    expect(within(row).getByText("Europe-wide")).toBeInTheDocument();
+  });
+
+  it("pushes the list aside for the panel instead of covering it", async () => {
+    await show();
+    expect(document.querySelector(".app")).not.toHaveClass("has-panel");
+    fireEvent.click(screen.getByRole("button", { name: /ML Scientist/ }));
+    expect(document.querySelector(".app")).toHaveClass("has-panel");
+    expect(document.querySelector(".app > .panel")).not.toBeNull();
+  });
+
+  it("flips the theme from the header and remembers it", async () => {
+    await show();
+    const toggle = screen.getByRole("button", { name: /dark theme/ });
+    fireEvent.click(toggle);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("jobwatch.theme")).toBe("dark");
+    fireEvent.click(screen.getByRole("button", { name: /light theme/ }));
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 
   it("falls back to the posting excerpt when there is no summary", async () => {
@@ -267,5 +297,32 @@ describe("Roles page", () => {
     render(<Roles load={() => Promise.reject(new Error("HTTP 404"))} now={NOW} />);
     expect(await screen.findByText("The role list could not be loaded.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /source code/i })).toHaveAttribute("href", expect.stringContaining("github.com"));
+  });
+
+  it("shows only one group on Shift-click", async () => {
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /^US & Canada/ }), { shiftKey: true });
+    const pressed = screen.getAllByRole("button").filter((b) => b.getAttribute("data-group") && b.getAttribute("aria-pressed") === "true");
+    expect(pressed.map((b) => b.getAttribute("data-group"))).toEqual(["us"]);
+    expect(document.querySelector(".side-note")).toHaveTextContent("1 of 6 groups shown");
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(document.querySelector(".side-note")).toBeNull();
+  });
+
+  it("sorts by how open a role is, or by company", async () => {
+    await show();
+    const titles = () => [...document.querySelectorAll(".row-title")].map((b) => b.textContent);
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort roles" }), { target: { value: "where" } });
+    expect(["Computational Biologist", "AI Biologist"]).toContain(titles()[0]);   // Worldwide first
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort roles" }), { target: { value: "company" } });
+    expect(titles()[0]).toBe("ML Scientist");                                // Cradle is first A to Z
+  });
+
+  it("offers a retry when the list cannot be loaded", async () => {
+    const load = vi.fn().mockRejectedValueOnce(new Error("HTTP 404")).mockResolvedValue(snapshot());
+    render(<Roles load={load} now={NOW} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Bioinformatics Scientist")).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });
