@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
+import { prefersReducedMotion } from "../motion";
 import { Filters } from "../components/Filters";
 import { Header } from "../components/Header";
 import { Notice } from "../components/Notice";
@@ -6,9 +8,9 @@ import { RoleList, rowId, SkeletonList } from "../components/RoleList";
 import { RolePanel } from "../components/RolePanel";
 import { Toolbar } from "../components/Toolbar";
 import { DotMap } from "../map/DotMap";
-import { dotGroups } from "../map/dots";
+import { rolesDensity } from "../map/dots";
 import { longDate, plural, REPO, stamp } from "../format";
-import { countByGroup, filterRoles, GROUPS, isNew, isStale } from "../roles";
+import { countByGroup, filterRoles, filtersFromHash, filtersToHash, GROUPS, isNew, isStale } from "../roles";
 import { readPrefs, writePrefs, type Prefs } from "../storage";
 import type { GroupId, Role, Snapshot } from "../types";
 
@@ -24,7 +26,8 @@ export function Roles({ load, now: nowProp }: Props) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [failed, setFailed] = useState(false);
   const [initial] = useState(readPrefs);            // lastVisit as it was when the page opened
-  const [prefs, setPrefs] = useState<Prefs>(initial);
+  // A link's filters win over the remembered ones, so a shared view opens as it was shared.
+  const [prefs, setPrefs] = useState<Prefs>(() => ({ ...initial, ...(filtersFromHash(window.location.hash) ?? {}) }));
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -36,7 +39,11 @@ export function Roles({ load, now: nowProp }: Props) {
   }, [load]);
 
   // Filters are saved as they change; the visit date is kept as last stored (see below), never rolled back.
-  useEffect(() => { writePrefs({ ...prefs, lastVisit: readPrefs().lastVisit }); }, [prefs]);
+  useEffect(() => {
+    writePrefs({ ...prefs, lastVisit: readPrefs().lastVisit });
+    const hash = filtersToHash(prefs.groups, prefs.newOnly, prefs.showBroad);
+    if (window.location.hash !== hash) window.history.replaceState(null, "", hash);
+  }, [prefs]);
 
   // After a short look, this list counts as seen. The day stored is the day of the data, not the visitor's
   // clock: a visit before the morning run has not seen that day's roles yet.
@@ -58,17 +65,46 @@ export function Roles({ load, now: nowProp }: Props) {
   const shown = useMemo(
     () => filterRoles(visible, { groups: prefs.groups, query, newOnly: prefs.newOnly, showBroad: prefs.showBroad }, lastVisit, now),
     [visible, prefs, query, lastVisit, now]);
-  const newCount = useMemo(() => visible.filter((r) => isNew(r, lastVisit, now)).length, [visible, lastVisit, now]);
-  const lit = useMemo(() => dotGroups(prefs.groups, []), [prefs.groups]);
+  // Counts tell the truth about what is shown: chips count the roles the search and New keep (whatever the
+  // groups), All and New count what the groups and the search keep.
+  const base = { query, showBroad: prefs.showBroad };
+  const chipCounts = useMemo(() => countByGroup(filterRoles(visible,
+    { ...base, groups: GROUPS.map((g) => g.id), newOnly: prefs.newOnly }, lastVisit, now)),
+    [visible, query, prefs.newOnly, prefs.showBroad, lastVisit, now]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const inGroups = useMemo(() => filterRoles(visible, { ...base, groups: prefs.groups, newOnly: false }, lastVisit, now),
+    [visible, query, prefs.groups, prefs.showBroad, lastVisit, now]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const newCount = useMemo(() => inGroups.filter((r) => isNew(r, lastVisit, now)).length, [inGroups, lastVisit, now]);
+  const lit = useMemo(() => rolesDensity(shown), [shown]);
   const open = shown.find((r) => r.key === selected) ?? null;
 
   // A role filtered away takes its panel (and the keyboard cursor) with it.
   useEffect(() => { if (selected && !open) setSelected(null); }, [selected, open]);
   useEffect(() => { if (cursor && !shown.some((r) => r.key === cursor)) setCursor(null); }, [cursor, shown]);
 
+  // Opening or closing a role: where the browser can, its title glides between the row and the panel (a view
+  // transition). The name is set only for the transition, so it works on every open, not just the first.
+  type VT = { finished: Promise<void> };
+  const glide = (from: HTMLElement | null, update: () => void, to: () => HTMLElement | null) => {
+    const start = (document as Document & { startViewTransition?: (cb: () => void) => VT }).startViewTransition;
+    if (!start || !from || prefersReducedMotion()) { update(); return; }
+    from.style.setProperty("view-transition-name", "role-title");
+    let target: HTMLElement | null = null;
+    const vt = start.call(document, () => {
+      from.style.removeProperty("view-transition-name");
+      flushSync(update);
+      target = to();
+      target?.style.setProperty("view-transition-name", "role-title");
+    });
+    vt.finished.finally(() => target?.style.removeProperty("view-transition-name"));
+  };
+  const openRole = (key: string | null) => {
+    if (!key) { setSelected(null); return; }
+    glide(document.getElementById(rowId(key)), () => setSelected(key), () => document.getElementById("panel-title"));
+  };
+
   const close = () => {
     const key = selected;
-    setSelected(null);
+    glide(document.getElementById("panel-title"), () => setSelected(null), () => (key ? document.getElementById(rowId(key)) : null));
     if (key) document.getElementById(rowId(key))?.focus();          // back to the role it came from
   };
   // Keyboard, as in Linear: / search, j/k or arrows move, Enter opens, Esc closes. Typing in a field is left alone.
@@ -131,7 +167,7 @@ export function Roles({ load, now: nowProp }: Props) {
   const groupsOff = prefs.groups.length === 0;
   return (
     <>
-      <Header current="roles" meta={`Updated ${stamp(snap.generated)} · ${plural(snap.boards_read, "job board")} read`} />
+      <Header current="roles" meta={`Updated ${stamp(snap.generated)}`} />
       {isStale(snap.generated, now) && (
         <Notice tone="warn">
           This list was last updated on {longDate(snap.generated)}. The daily run may have failed; roles may have
@@ -140,25 +176,26 @@ export function Roles({ load, now: nowProp }: Props) {
       )}
       <main className={open ? "page has-panel" : "page"}>
         <section className="intro">
-          <div>
-            <h1>Remote roles in computational biology</h1>
-            <p className="lede">
-              {plural(snap.roles.filter((r) => !r.broad).length, "role")} across {plural(snap.boards_read, "job board")},
-              read every morning. Pick where you can work from; every role shows the words in the posting that decide it.
-            </p>
-          </div>
-          <DotMap className="hero-map" lit={lit} title="" />
+          <h1>Remote roles in computational biology</h1>
+          <p className="lede">
+            Every morning jobwatch reads {plural(snap.boards_read, "job board")} and sorts each role by where it can be
+            done from, showing what in the posting decided it.
+          </p>
         </section>
-        <Filters counts={countByGroup(visible)} on={prefs.groups} onToggle={toggle} />
+        <figure className="map-band">
+          <DotMap className="density-map" lit={lit} title={`Where the ${plural(shown.length, "role")} shown can be done from`} />
+          <figcaption className="map-label">Brighter where more of these roles can be done from</figcaption>
+        </figure>
+        <Filters counts={chipCounts} on={prefs.groups} onToggle={toggle} />
         <Toolbar query={query} onQuery={setQuery} newOnly={prefs.newOnly} onNewOnly={(v) => update({ newOnly: v })}
-          newCount={newCount} total={visible.length} />
+          newCount={newCount} total={inGroups.length} showBroad={prefs.showBroad} onShowBroad={(v) => update({ showBroad: v })} />
         <p className="count" aria-live="polite">
           {plural(shown.length, "role")}{shown.length > 1 ? " · new first, then most recently posted" : ""}
         </p>
         {shown.length > 0 ? (
-          <RoleList key={`${prefs.groups.join()}|${prefs.newOnly}|${prefs.showBroad}`} roles={shown}
+          <RoleList roles={shown}
             isFresh={(r: Role) => isNew(r, lastVisit, now)} selected={selected} cursor={cursor}
-            onOpen={(r) => { setCursor(r.key); setSelected(r.key === selected ? null : r.key); }} />
+            onOpen={(r) => { setCursor(r.key); openRole(r.key === selected ? null : r.key); }} />
         ) : groupsOff ? (
           <Notice>
             <p>No roles match: every group is switched off.</p>
@@ -171,14 +208,11 @@ export function Roles({ load, now: nowProp }: Props) {
               onClick={() => { setQuery(""); update({ newOnly: false, groups: GROUPS.map((g) => g.id) }); }}>Show every role</button>
           </Notice>
         )}
-        <label className="broad">
-          <input type="checkbox" checked={prefs.showBroad} onChange={(e) => update({ showBroad: e.target.checked })} />
-          Show broader matches (looser title filter, less relevant)
-        </label>
       </main>
       {open && <RolePanel role={open} onClose={close} />}
       <footer className={open ? "foot has-panel" : "foot"}>
-        <p>Data from {longDate(snap.generated)}. jobwatch reads public job boards once a day; it never applies for you.</p>
+        <p>jobwatch reads public job boards once a day and links to each posting; it never applies for you.</p>
+        <p className="shortcuts"><kbd>/</kbd> search <kbd>j</kbd><kbd>k</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close</p>
         <p><a href={REPO}>Source code on GitHub</a></p>
       </footer>
     </>

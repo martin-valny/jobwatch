@@ -22,6 +22,15 @@ const wash = (ground: string, ink: string, times = 2) => {
   return g;
 };
 
+describe("muted text", () => {
+  it("stays readable in both themes", () => {
+    const dark = css.slice(0, css.indexOf("@media (prefers-color-scheme: light)"));
+    expect(ratio(token(dark, "text-4"), token(dark, "ground"))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(token(dark, "text-4"), token(dark, "raised"))).toBeGreaterThanOrEqual(4.5);   // a pressed empty chip
+    expect(ratio(token(light, "text-4"), token(light, "ground"))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("light theme contrast", () => {
   it("keeps the New tag at 4.5:1 or more, even on an open row", () => {
     const ground = token(light, "ground"), accent = token(light, "accent"), ink = token(light, "tag-new-ink");

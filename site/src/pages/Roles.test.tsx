@@ -18,6 +18,8 @@ const ROLES = [
   role(4, { title: "Bioinformatics Intern", company: "Institute", groups: ["europe"], student: true }),
   role(5, { title: "Bare Role", company: "Nowhere", groups: ["europe"], posted: "", first_seen: "", evidence: "" }),
   role(6, { title: "Odd Link Role", company: "Mallory", groups: ["europe"], url: "javascript:alert(1)" }),
+  role(7, { title: "AI Biologist", company: "Latch", groups: ["worldwide", "us"], excerpt: "ABOUT LATCH Latch builds benchmarks for agents.",
+    evidence: "Listed as: San Francisco (preferred); the posting says: “Outside the US: contractor.”" }),
 ];
 const NOW = new Date("2026-12-02T08:00:00Z");
 
@@ -31,7 +33,7 @@ async function show(snap: Snapshot | Error = snapshot()) {
   return screen.findByRole("heading", { level: 1 });
 }
 
-afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
 
 describe("Roles page", () => {
   it("shows the legend in order with counts, Worldwide and Europe-wide on", async () => {
@@ -41,31 +43,32 @@ describe("Roles page", () => {
     expect(buttons.map((b) => b.getAttribute("data-group")))
       .toEqual(["worldwide", "europe", "countries", "us", "elsewhere", "unclear"]);
     expect(buttons.map((b) => b.getAttribute("aria-pressed")))
-      .toEqual(["true", "true", "false", "false", "false", "false"]);
-    expect(buttons[3]).toHaveTextContent("1");
+      .toEqual(["true", "true", "true", "true", "true", "false"]);   // all but Unclear
+    expect(buttons[3]).toHaveTextContent("2");
   });
 
   it("counts only the roles the visitor can see", async () => {
     const extra = role(9, { title: "Broad US Role", groups: ["us"], broad: true });
     await show(snapshot({ roles: [...ROLES, extra], counts: { worldwide: 1, europe: 4, countries: 0, us: 2, elsewhere: 0, unclear: 0 } }));
     const us = screen.getByRole("button", { name: /US & Canada/ });
-    expect(us).toHaveTextContent(/US & Canada\s*1$/);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Show broader matches/ }));
     expect(us).toHaveTextContent(/US & Canada\s*2$/);
+    fireEvent.click(screen.getByRole("button", { name: /Broader matches/ }));
+    expect(us).toHaveTextContent(/US & Canada\s*3$/);
   });
 
   it("filters by group and updates the count", async () => {
     await show();
-    expect(screen.queryByText("Bioinformatics Scientist")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /US & Canada/ }));
     expect(screen.getByText("Bioinformatics Scientist")).toBeInTheDocument();
+    expect(screen.getByText(/^7 roles · /)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^US & Canada/ }));
+    expect(screen.queryByText("Bioinformatics Scientist")).not.toBeInTheDocument();
     expect(screen.getByText(/^6 roles · /)).toBeInTheDocument();
   });
 
   it("says what hides everything and offers to show all groups", async () => {
     await show();
-    fireEvent.click(screen.getByRole("button", { name: /^Worldwide/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Europe-wide/ }));
+    for (const g of [/^Worldwide/, /^Europe-wide/, /^Specific countries/, /^US & Canada/, /^Outside Europe/])
+      fireEvent.click(screen.getByRole("button", { name: g }));
     expect(screen.getByText("No roles match: every group is switched off.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show all groups" }));
     expect(screen.getByText("Bioinformatics Scientist")).toBeInTheDocument();
@@ -82,7 +85,8 @@ describe("Roles page", () => {
     fireEvent.click(screen.getByRole("button", { name: /ML Scientist/ }));
     const panel = screen.getByRole("dialog", { name: "ML Scientist" });
     expect(within(panel).getByText("Builds protein models.")).toBeInTheDocument();
-    expect(within(panel).getByText(/Listed as: Remote, Europe/)).toBeInTheDocument();
+    expect(within(panel).getByText("From the location field")).toBeInTheDocument();
+    expect(within(panel).getByText("Remote, Europe")).toBeInTheDocument();
     expect(within(panel).getByRole("img", { name: /Europe-wide/ })).toBeInTheDocument();
     const apply = within(panel).getByRole("link", { name: /Apply on Cradle/ });
     expect(apply).toHaveAttribute("href", "https://example.org/2");
@@ -152,9 +156,73 @@ describe("Roles page", () => {
     delete (window as { matchMedia?: unknown }).matchMedia;
   });
 
+  it("counts follow the filters", async () => {
+    await show();
+    const all = screen.getByRole("button", { name: /^All/ });
+    expect(all).toHaveTextContent(/All\s*·?\s*7$/);                          // every group but Unclear
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Natera" } });
+    expect(screen.getByRole("button", { name: /^US & Canada/ })).toHaveTextContent(/1$/);
+    expect(screen.getByRole("button", { name: /^Europe-wide/ })).toHaveTextContent(/0$/);
+    expect(all).toHaveTextContent(/All\s*·?\s*1$/);
+  });
+
+  it("opens with the placement and its evidence, and trims company boilerplate", async () => {
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /AI Biologist/ }));
+    const panel = screen.getByRole("dialog", { name: "AI Biologist" });
+    const evidence = within(panel).getByText(/Outside the US: contractor/);
+    const text = within(panel).getByText("Latch builds benchmarks for agents.");
+    expect(evidence.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(panel.textContent).not.toMatch(/ABOUT LATCH/);
+    expect(within(panel).getByText("Outside the US: contractor.").tagName).toBe("MARK");
+  });
+
+  it("lists the keyboard shortcuts in the footer", async () => {
+    await show();
+    expect(screen.getByRole("contentinfo")).toHaveTextContent(/search.*move.*open.*close/i);
+  });
+
+  it("keeps the filters in the link", async () => {
+    window.location.hash = "#/?g=us&new=1";
+    await show();
+    const pressed = screen.getAllByRole("button").filter((b) => b.getAttribute("data-group") && b.getAttribute("aria-pressed") === "true");
+    expect(pressed.map((b) => b.getAttribute("data-group"))).toEqual(["us"]);
+    expect(screen.getByRole("button", { name: /^New/ })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: /^Europe-wide/ }));
+    expect(window.location.hash).toBe("#/?g=europe,us&new=1");
+    window.location.hash = "";
+  });
+
+  it("disables New when nothing is new", async () => {
+    localStorage.setItem("jobwatch.prefs.v1", JSON.stringify({ lastVisit: "2026-12-05" }));
+    await show();
+    expect(screen.getByRole("button", { name: /^New/ })).toBeDisabled();
+  });
+
+  it("says where each placement came from", async () => {
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /AI Biologist/ }));
+    const panel = screen.getByRole("dialog", { name: "AI Biologist" });
+    expect(within(panel).getByText("From the location field")).toBeInTheDocument();
+    expect(within(panel).getByText("San Francisco (preferred)")).toBeInTheDocument();
+    expect(within(panel).getByText("From the posting")).toBeInTheDocument();
+    expect(within(panel).getByText("Outside the US: contractor.").tagName).toBe("MARK");
+  });
+
+  it("keeps rows steady: no evidence swapped in on hover", async () => {
+    await show();
+    const row = screen.getByText("AI Biologist").closest("[data-row]") as HTMLElement;
+    expect(within(row).queryByText("Outside the US: contractor.")).not.toBeInTheDocument();
+    expect(within(row).getByText("Latch")).toBeInTheDocument();
+  });
+
+  it("does not promise quotes in the intro", async () => {
+    await show();
+    expect(screen.getByRole("heading", { level: 1 }).parentElement!.textContent).not.toMatch(/quoting/i);
+  });
+
   it("falls back to the posting excerpt when there is no summary", async () => {
     await show();
-    fireEvent.click(screen.getByRole("button", { name: /US & Canada/ }));
     fireEvent.click(screen.getByRole("button", { name: /Bioinformatics Scientist/ }));
     expect(screen.getByText("Analyses tumour DNA.")).toBeInTheDocument();
   });
@@ -176,8 +244,9 @@ describe("Roles page", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
     await show();
-    fireEvent.click(screen.getByRole("button", { name: /US & Canada/ }));
     expect(screen.getByText("Bioinformatics Scientist")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^US & Canada/ }));
+    expect(screen.queryByText("Bioinformatics Scientist")).not.toBeInTheDocument();
   });
 
   it("remembers the day of the data seen, not the visitor's clock", async () => {

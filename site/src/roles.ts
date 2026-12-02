@@ -9,7 +9,8 @@ export const GROUPS: { id: GroupId; label: string }[] = [
   { id: "unclear", label: "Unclear" },
 ];
 
-export const DEFAULT_GROUPS: GroupId[] = ["worldwide", "europe"];
+/** A first visit shows every group but Unclear: a cold visitor sees the whole list, sorted by where. */
+export const DEFAULT_GROUPS: GroupId[] = ["worldwide", "europe", "countries", "us", "elsewhere"];
 const NEW_DAYS = 7;
 const STALE_HOURS = 48;
 const DAY_MS = 86_400_000;
@@ -26,10 +27,11 @@ export function isoDay(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** New since the visitor's last visit; on a first visit, first seen in the last 7 days. */
+/** New since the visitor's last visit. On a first visit, posted in the last 7 days (first seen, when the board
+ * gives no date): jobwatch's first sight of an old posting does not make it new to anyone. */
 export function isNew(role: Role, lastVisit: string | null, today: Date): boolean {
   if (lastVisit) return role.first_seen > lastVisit;
-  return role.first_seen >= isoDay(new Date(today.getTime() - NEW_DAYS * DAY_MS));
+  return (role.posted || role.first_seen) >= isoDay(new Date(today.getTime() - NEW_DAYS * DAY_MS));
 }
 
 export function isStale(generated: string, now: Date): boolean {
@@ -68,4 +70,21 @@ export function countByGroup(roles: Role[]): Record<GroupId, number> {
   const out = Object.fromEntries(GROUPS.map((g) => [g.id, 0])) as Record<GroupId, number>;
   for (const r of roles) for (const g of r.groups) if (g in out) out[g] += 1;
   return out;
+}
+
+/** Filters as they appear in the link: #/?g=europe,us&new=1&broad=1. */
+export function filtersToHash(groups: GroupId[], newOnly: boolean, showBroad: boolean): string {
+  const g = GROUPS.map((x) => x.id).filter((id) => groups.includes(id)).join(",");
+  return `#/?g=${g}${newOnly ? "&new=1" : ""}${showBroad ? "&broad=1" : ""}`;
+}
+
+/** The filters a link carries, or null when it carries none. */
+export function filtersFromHash(hash: string): { groups: GroupId[]; newOnly: boolean; showBroad: boolean } | null {
+  const q = hash.split("?")[1];
+  if (!q) return null;
+  const p = new URLSearchParams(q);
+  if (!p.has("g")) return null;
+  const ids = new Set<string>(GROUPS.map((x) => x.id));
+  return { groups: (p.get("g") ?? "").split(",").filter((g): g is GroupId => ids.has(g)),
+    newOnly: p.get("new") === "1", showBroad: p.get("broad") === "1" };
 }

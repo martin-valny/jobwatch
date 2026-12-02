@@ -38,7 +38,7 @@ describe("filterRoles", () => {
     const old = role({ title: "Old", first_seen: "2026-11-01", posted: "2026-12-05" });
     const fresh = role({ title: "Fresh", first_seen: "2026-12-07", posted: "2026-11-01" });
     const freshLater = role({ title: "Fresh later", first_seen: "2026-12-07", posted: "2026-12-06" });
-    expect(filterRoles([old, fresh, freshLater], ALL_ON, null, today).map((r) => r.title))
+    expect(filterRoles([old, fresh, freshLater], ALL_ON, "2026-12-05", today).map((r) => r.title))
       .toEqual(["Fresh later", "Fresh", "Old"]);
   });
 });
@@ -49,9 +49,12 @@ describe("isNew", () => {
     expect(isNew(role({ first_seen: "2026-11-30" }), "2026-12-01", today)).toBe(false);
   });
 
-  it("means the last 7 days on a first visit", () => {
-    expect(isNew(role({ first_seen: "2026-12-01" }), null, today)).toBe(true);
-    expect(isNew(role({ first_seen: "2026-11-30" }), null, today)).toBe(false);
+  it("means posted in the last 7 days on a first visit", () => {
+    // Critique: on a first visit every role was "new", May internships included.
+    expect(isNew(role({ first_seen: "2026-12-08", posted: "2026-12-02" }), null, today)).toBe(true);
+    expect(isNew(role({ first_seen: "2026-12-08", posted: "2026-05-13" }), null, today)).toBe(false);
+    expect(isNew(role({ first_seen: "2026-12-01", posted: "" }), null, today)).toBe(true);     // no date: first seen
+    expect(isNew(role({ first_seen: "2026-11-30", posted: "" }), null, today)).toBe(false);
   });
 
   it("drives the New filter", () => {

@@ -6,10 +6,13 @@ export function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-const FRAME = 16;
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+const frame = (cb: (t: number) => void) =>
+  typeof window.requestAnimationFrame === "function" ? window.requestAnimationFrame(cb) : window.setTimeout(() => cb(performance.now()), 16);
+const cancel = (id: number) =>
+  typeof window.cancelAnimationFrame === "function" ? window.cancelAnimationFrame(id) : window.clearTimeout(id);
 
-/** A number that ticks to its new value over `ms` (counts in the filters); instant under reduced motion. */
+/** A number that ticks to its new value over `ms` on the browser's animation clock; instant under reduced motion. */
 export function useTween(target: number, ms = 320): number {
   const [value, setValue] = useState(target);
   const from = useRef(target);
@@ -20,18 +23,18 @@ export function useTween(target: number, ms = 320): number {
       return;
     }
     const start = from.current;
-    let elapsed = 0;
-    let timer = 0;
-    const step = () => {
-      elapsed += FRAME;
-      const t = Math.min(1, elapsed / ms);
-      const v = Math.round(start + (target - start) * easeOut(t));
+    let begun: number | null = null;
+    let id = 0;
+    const step = (t: number) => {
+      begun ??= t;
+      const p = Math.min(1, (t - begun) / ms);
+      const v = Math.round(start + (target - start) * easeOut(p));
       from.current = v;
       setValue(v);
-      if (t < 1) timer = window.setTimeout(step, FRAME);
+      if (p < 1) id = frame(step);
     };
-    timer = window.setTimeout(step, FRAME);
-    return () => window.clearTimeout(timer);
+    id = frame(step);
+    return () => cancel(id);
   }, [target, ms]);
   return prefersReducedMotion() ? target : value;
 }
