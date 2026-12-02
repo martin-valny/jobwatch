@@ -1367,6 +1367,64 @@ def public_place(job: Job) -> tuple[list[str], list[str]]:
     return [g for g in PUBLIC_GROUPS if g in groups], countries
 
 
+EXCERPT_CHARS = 400
+
+
+def _excerpt(text: str, limit: int = EXCERPT_CHARS) -> str:
+    flat = " ".join(text.split())
+    if len(flat) <= limit:
+        return flat
+    cut = flat[:limit - 1].rsplit(" ", 1)[0]
+    return cut + "…"
+
+
+def _evidence(job: Job) -> str:
+    """The words a visitor can check the placement against: the model's quote, else what the posting lists."""
+    if job.reading and job.reading.get("quote"):
+        return f"“{job.reading['quote']}”"
+    listed = "; ".join(job.locations)
+    form = "; ".join(job.form)
+    if listed and form:
+        return f"Listed as: {listed}; application form: {form}"
+    return f"Listed as: {listed}" if listed else (f"Application form: {form}" if form else "")
+
+
+def export_role(job: Job, first_seen: str, broad: bool, student: bool) -> dict | None:
+    """One role as the website shows it; None when the role is not remote. Nothing personal (fit, profile, notes)."""
+    groups, countries = public_place(job)
+    if not groups:
+        return None
+    return {"key": job.key, "title": job.title.strip(), "company": job.shown, "url": job.url,
+            "system": system_name(job.ats), "posted": job.posted, "first_seen": first_seen,
+            "locations": list(job.locations), "groups": groups, "countries": countries,
+            "evidence": _evidence(job), "summary": job.summary, "excerpt": _excerpt(job.text),
+            "broad": broad, "student": student}
+
+
+def record_first_seen(state: dict, keys: list[str], today: date, keep_days: int = 60) -> None:
+    """Remember the day each exported role was first and last seen; forget roles gone for more than keep_days."""
+    seen = state.setdefault("first_seen", {})
+    day = today.isoformat()
+    for k in keys:
+        seen.setdefault(k, {"first": day})["last"] = day
+    cutoff = (today - timedelta(days=keep_days)).isoformat()
+    for k in [k for k, v in seen.items() if not isinstance(v, dict) or v.get("last", "") < cutoff]:
+        del seen[k]
+
+
+def export_jobs(roles: list[tuple[Job, bool, bool]], state: dict, today: date, generated: str,
+                boards_read: int) -> dict:
+    """The website's jobs.json: every remote role, newest first, with counts per group. roles: (job, broad,
+    student)."""
+    placed = [(j, b, s) for j, b, s in roles if public_place(j)[0]]
+    record_first_seen(state, [j.key for j, _, _ in placed], today)
+    seen = state["first_seen"]
+    out = [r for j, b, s in placed if (r := export_role(j, seen[j.key]["first"], b, s))]
+    out.sort(key=lambda r: (r["first_seen"], r["posted"] or ""), reverse=True)
+    counts = {g: sum(1 for r in out if g in r["groups"]) for g in PUBLIC_GROUPS}
+    return {"generated": generated, "boards_read": boards_read, "counts": counts, "roles": out}
+
+
 class Reader:
     """Reads roles with the model during a run: new roles only, once each (answers are kept in the state file).
     At most `cap` calls per run, counting failed ones; after MAX_STREAK failures in a row it stops asking for the

@@ -2350,3 +2350,33 @@ def test_public_place_follows_the_model_reading():
     assert jw.public_place(job) == (["elsewhere"], [])
     job.reading = reading("office_only", ["Boston"], quote="Fully remote - work from anywhere")
     assert jw.public_place(job) == ([], [])
+
+
+def test_export_role_carries_only_public_fields():
+    job = jw.classify(jw.Job("acme", "ashby", "1", "Computational Biologist", ["Remote, Europe"], True,
+                             "https://jobs.ashbyhq.com/acme/1", text="We  build\nmodels. " * 60, posted="2026-11-30",
+                             display="Acme Bio"))
+    job.fit, job.fit_why, job.verify = 9, ["secret"], "check"
+    r = jw.export_role(job, "2026-12-01", broad=False, student=False)
+    assert set(r) == {"key", "title", "company", "url", "system", "posted", "first_seen", "locations", "groups",
+                      "countries", "evidence", "summary", "excerpt", "broad", "student"}
+    assert r["company"] == "Acme Bio" and r["system"] == "Ashby" and r["groups"] == ["europe"]
+    assert r["evidence"] == "Listed as: Remote, Europe" and r["summary"] == ""
+    assert len(r["excerpt"]) <= 400 and "  " not in r["excerpt"] and "\n" not in r["excerpt"]
+    assert jw.export_role(jw.classify(jw.Job("a", "ashby", "2", "S", ["Boston"], False, "u")), "2026-12-01",
+                          broad=False, student=False) is None
+
+
+def test_export_evidence_prefers_the_model_quote():
+    job = read_job()
+    job.reading = reading("europe_wide", quote="We are remote-first.")
+    jw.apply_reading(job, job.reading)
+    assert jw.export_role(job, "2026-12-01", False, False)["evidence"] == "“We are remote-first.”"
+
+
+def test_first_seen_is_kept_and_pruned():
+    state = {"first_seen": {"old": {"first": "2026-08-01", "last": "2026-09-01"}}}
+    jw.record_first_seen(state, ["a"], date(2026, 12, 1))
+    jw.record_first_seen(state, ["a"], date(2026, 12, 2))
+    assert state["first_seen"]["a"] == {"first": "2026-12-01", "last": "2026-12-02"}
+    assert "old" not in state["first_seen"]
