@@ -5,7 +5,7 @@ import { Notice } from "../components/Notice";
 import { RoleList, SkeletonList } from "../components/RoleList";
 import { Toolbar } from "../components/Toolbar";
 import { longDate, plural, REPO, stamp } from "../format";
-import { filterRoles, GROUPS, isNew, isoDay, isStale } from "../roles";
+import { countByGroup, filterRoles, GROUPS, isNew, isoDay, isStale } from "../roles";
 import { readPrefs, writePrefs, type Prefs } from "../storage";
 import type { GroupId, Snapshot } from "../types";
 
@@ -89,7 +89,7 @@ export function Roles({ load, now = new Date() }: Props) {
           {plural(snap.roles.filter((r) => !r.broad).length, "role")} found today across {plural(snap.boards_read, "job board")}.
           Pick where you can work from; every role shows the words in the posting that decide it.
         </p>
-        <Legend counts={snap.counts} on={prefs.groups} onToggle={toggle} />
+        <Legend counts={countByGroup(visible)} on={prefs.groups} onToggle={toggle} />
         <Toolbar query={query} onQuery={setQuery} newOnly={prefs.newOnly} onNewOnly={(v) => update({ newOnly: v })}
           newCount={newCount} total={visible.length} />
         <p className="count" aria-live="polite">

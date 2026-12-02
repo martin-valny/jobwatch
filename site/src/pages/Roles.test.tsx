@@ -45,6 +45,15 @@ describe("Roles page", () => {
     expect(buttons[3]).toHaveTextContent("1");
   });
 
+  it("counts only the roles the visitor can see", async () => {
+    const extra = role(9, { title: "Broad US Role", groups: ["us"], broad: true });
+    await show(snapshot({ roles: [...ROLES, extra], counts: { worldwide: 1, europe: 4, countries: 0, us: 2, elsewhere: 0, unclear: 0 } }));
+    const us = screen.getByRole("button", { name: /US & Canada/ });
+    expect(us).toHaveTextContent(/US & Canada\s*1$/);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Show broader matches/ }));
+    expect(us).toHaveTextContent(/US & Canada\s*2$/);
+  });
+
   it("filters by group and updates the count", async () => {
     await show();
     expect(screen.queryByText("Bioinformatics Scientist")).not.toBeInTheDocument();

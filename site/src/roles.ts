@@ -62,3 +62,10 @@ export async function loadSnapshot(url = "jobs.json"): Promise<Snapshot> {
   }
   return (await res.json()) as Snapshot;
 }
+
+/** How many of these roles are in each group (a role in two groups counts in both). */
+export function countByGroup(roles: Role[]): Record<GroupId, number> {
+  const out = Object.fromEntries(GROUPS.map((g) => [g.id, 0])) as Record<GroupId, number>;
+  for (const r of roles) for (const g of r.groups) if (g in out) out[g] += 1;
+  return out;
+}
