@@ -64,7 +64,7 @@ export function RoleList({ roles, isFresh, selected, cursor, onOpen }: Props) {
           </span>
           <span className="row-meta">
             <span className="row-company">{r.company}</span>
-            <span className="row-where">{whereWords(r)}</span>
+            <span className="row-where" title={r.evidence || undefined}>{whereWords(r)}</span>
           </span>
           <span className="row-date">{shortDate(r.posted)}</span>
         </li>

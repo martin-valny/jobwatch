@@ -7,12 +7,14 @@ interface Props {
   counts: Record<GroupId, number>;
   on: GroupId[];
   onToggle: (g: GroupId) => void;
+  onAll: () => void;
 }
 
 /** The sidebar: one line per group, its ring, its name, how many roles. Pressed lines are the groups shown. */
-export function Filters({ counts, on, onToggle }: Props) {
+export function Filters({ counts, on, onToggle, onAll }: Props) {
   return (
-    <div className="side" role="group" aria-label="Where the role can be done from">
+    <div className="side">
+      <div className="side-group" role="group" aria-label="Where the role can be done from">
       <p className="side-title" aria-hidden="true">Where the role can be done from</p>
       {GROUPS.map((g) => (
         <button key={g.id} type="button" className={counts[g.id] ? "side-item" : "side-item is-empty"} data-group={g.id}
@@ -22,6 +24,13 @@ export function Filters({ counts, on, onToggle }: Props) {
           <Count n={counts[g.id] ?? 0} />
         </button>
       ))}
+      </div>
+      {on.length < GROUPS.length && (
+        <p className="side-note">
+          {on.length} of {GROUPS.length} groups shown
+          <button type="button" className="link-button" onClick={onAll}>Show all</button>
+        </p>
+      )}
     </div>
   );
 }

@@ -174,7 +174,7 @@ export function Roles({ load, now: nowProp }: Props) {
         </Notice>
       )}
       <div className={open ? "app has-panel" : "app"}>
-        <Filters counts={chipCounts} on={prefs.groups} onToggle={toggle} />
+        <Filters counts={chipCounts} on={prefs.groups} onToggle={toggle} onAll={() => update({ groups: GROUPS.map((g) => g.id) })} />
         <main className="list">
           <h1 className="visually-hidden">Remote roles in computational biology</h1>
           <Toolbar query={query} onQuery={setQuery} newOnly={prefs.newOnly} onNewOnly={(v) => update({ newOnly: v })}

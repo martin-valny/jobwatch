@@ -122,7 +122,7 @@ the list. The first row sits at y≈146 at 1440×900.
 Opening a role adds a third column; the list narrows and drops columns by container width: date under 640px, then
 company under 500px. "Where" is never dropped.
 
-≤900px the sidebar becomes a horizontally scrolling bar of groups and the date column goes. ≤720px rows become two
+Between 901 and 1100px with a role open, and at ≤900px always, the sidebar becomes a horizontally scrolling bar of groups and the date column goes. ≤720px rows become two
 lines (title and date; company · where) and the panel becomes a full-screen modal sheet.
 
 ## Elevation & Depth
@@ -138,7 +138,7 @@ glyphs are 14px outlined circles with a filled wedge.
 ## Components
 
 ### Sidebar group
-- A 30px line: ring glyph, name, count. Pressed (shown) groups carry the press tint; empty groups use text-4.
+- A 30px line: 16px ring glyph, name, count. Shown groups carry the press tint; hidden groups are dimmed to 55%; empty groups use text-4. When fewer than all six are shown, "N of 6 groups shown · Show all" appears under the list.
 
 ### Toggle (New, Broader matches, Try again)
 - 30px, 6px radius, 1px strong hairline, text-3. Pressed: press tint and full-strength text. One control style for
@@ -148,7 +148,7 @@ glyphs are 14px outlined circles with a filled wedge.
 - 30px field on the raised surface; accent border and 3px wash on focus; a `/` key hint.
 
 ### Row
-- Grid: glyph, title (1fr), company, where, date. Hover and keyboard cursor share one tint; the open row takes the
+- Grid: glyph, title (1fr), company (text-3), where (full-strength text; its title attribute holds the deciding sentence), date. Tags hide below 760px of list width. Hover and keyboard cursor share one tint; the open row takes the
   accent wash. Keyboard focus is a 2px accent outline inside the row.
 
 ### Role panel

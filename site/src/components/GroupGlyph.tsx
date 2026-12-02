@@ -14,7 +14,7 @@ function wedge(fraction: number): string {
 export function GroupGlyph({ group, className }: { group: GroupId; className?: string }) {
   const sweep = SWEEP[group];
   return (
-    <svg className={className ? `glyph ${className}` : "glyph"} viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" data-glyph={group}>
+    <svg className={className ? `glyph ${className}` : "glyph"} viewBox="0 0 14 14" width="16" height="16" aria-hidden="true" data-glyph={group}>
       <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" strokeWidth="1.25"
         strokeDasharray={group === "unclear" ? "2 2" : undefined} />
       {sweep !== undefined && <path d={wedge(sweep)} fill="currentColor" />}
