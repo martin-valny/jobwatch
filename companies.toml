@@ -128,18 +128,20 @@ max_detect = 25    # companies whose job board is looked for per run (new ones f
 enabled = true
 file = ".jobwatch/discovered.json"
 
-# Workable and Recruitee stop answering after a few hundred quick requests, so their discovered boards are read
-# one at a time, `interval` seconds apart, at most `budget` boards per run, on a rotation (see
-# docs/coverage-notes.md for the measurement). Systems not listed are read without a limit.
+# Workable, Recruitee and Personio stop answering after too many quick requests, so their discovered boards are
+# read one at a time, `interval` seconds apart, and Workable and Recruitee read at most `budget` boards per run, on
+# a rotation (see docs/coverage-notes.md for the measurements). Systems not listed are read without a limit.
 [discovery.budget]
-workable = 2400
+workable = 1200
 recruitee = 1100
 greenhouse = 600
 greenhouse_eu = 250
 
 [discovery.interval]
-workable = 1.25
+workable = 2.5
 recruitee = 1.25
+personio = 1.0
+personio_com = 1.0
 
 
 # Workday career sites (companies_pharma.toml) have no list of all roles, only a search: each is searched for these
