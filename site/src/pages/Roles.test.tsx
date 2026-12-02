@@ -218,7 +218,7 @@ describe("Roles page", () => {
   it("opens with the list, one intro line and no hero or map", async () => {
     await show();
     const intro = screen.getByText(/boards read/);
-    expect(intro).toHaveTextContent("9,859 boards read · sorted by where you can work from · How it works");
+    expect(intro).toHaveTextContent("9,859 boards read · new first, then most recently posted · How it works");
     expect(within(intro).getByRole("link", { name: "How it works" })).toHaveAttribute("href", "#/how-it-works");
     expect(intro.textContent).not.toMatch(/quoting/i);
     expect(document.querySelector(".dotmap, .map-band, .lede")).toBeNull();

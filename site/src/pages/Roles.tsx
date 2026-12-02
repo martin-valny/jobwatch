@@ -18,6 +18,11 @@ interface Props {
 }
 
 const SEEN_AFTER_MS = 10_000;
+const SORTED: Record<SortKey, string> = {
+  new: "new first, then most recently posted",
+  where: "most widely open first",
+  company: "by company, A to Z",
+};
 
 export function Roles({ load, now: nowProp }: Props) {
   const [now] = useState(() => nowProp ?? new Date());
@@ -181,7 +186,7 @@ export function Roles({ load, now: nowProp }: Props) {
           <Toolbar sort={sort} onSort={setSort} query={query} onQuery={setQuery} newOnly={prefs.newOnly} onNewOnly={(v) => update({ newOnly: v })}
             newCount={newCount} showBroad={prefs.showBroad} onShowBroad={(v) => update({ showBroad: v })} />
           <p className="intro">
-            {snap.boards_read.toLocaleString("en-GB")} boards read · sorted by where you can work from · <a href="#/how-it-works">How it works</a>
+            {snap.boards_read.toLocaleString("en-GB")} boards read · {SORTED[sort]} · <a href="#/how-it-works">How it works</a>
             <span className="intro-updated"> · Updated {stamp(snap.generated)}</span>
           </p>
           <ListHead count={shown.length} />
