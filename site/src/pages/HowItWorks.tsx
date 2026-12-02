@@ -4,7 +4,7 @@ import { REPO } from "../format";
 const EVAL = `${REPO}/blob/main/eval/README.md`;
 
 const ACCURACY = [
-  { run: "Rules alone", open: "8 of 12", size: 9, closed: 0, unclear: 1 },
+  { run: "Rules alone", open: "9 of 12", size: 11, closed: 0, unclear: 2 },
   { run: "Rules plus model, reading 1", open: "12 of 12", size: 16, closed: 1, unclear: 3 },
   { run: "Rules plus model, reading 2", open: "12 of 12", size: 18, closed: 2, unclear: 4 },
 ];
@@ -52,7 +52,8 @@ export function HowItWorks() {
         <p>
           Placement is measured against 78 real postings, each labelled by hand. The measurement asks one question:
           whether a role open to someone living in Czechia reaches the top group, and whether a closed one gets
-          there too. It does not yet score the six groups above. Measured on 23 November 2026:
+          there too. It does not yet score the six groups above. Rules measured on 2 December 2026, the model
+          on 23 November:
         </p>
         <div className="table-wrap">
           <table className="data">

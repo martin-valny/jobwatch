@@ -36,6 +36,7 @@ into the top group, fails the suite.
 | | open roles in the top group | top group size | closed in top group | unclear in top group | same group in both readings |
 |---|---|---|---|---|---|
 | Rules alone | 8 of 12 | 9 | 0 | 1 | — |
+| Rules alone, 2026-12-02 (hiring outside the US as a contractor counts) | 9 of 12 | 11 | 0 | 2 | — |
 | Rules plus model, reading 1 | 12 of 12 | 16 | 1 | 3 | 72 of 78 |
 | Rules plus model, reading 2 | 12 of 12 | 18 | 2 | 4 | |
 
