@@ -36,3 +36,8 @@ export function shadedIds(groups: GroupId[], countries: string[]): Set<string> {
   }
   return out;
 }
+
+/** Europe is too small to read on a world map this size: zoom in when everything shaded is in Europe. */
+export function mapFocus(groups: GroupId[]): "world" | "europe" {
+  return groups.length > 0 && groups.every((g) => g === "europe" || g === "countries") ? "europe" : "world";
+}
