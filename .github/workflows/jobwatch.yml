@@ -31,11 +31,15 @@ jobs:
         run: pip install "anthropic>=2,<3"
         continue-on-error: true   # without it the run sorts by rules alone
 
+      - name: Fetch the published role list (for boards not read today)
+        run: curl -fsSL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/jobs.json" -o previous-jobs.json
+        continue-on-error: true   # none yet on the first run, or Pages down: today's roles only
+
       - name: Run jobwatch
         id: run
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # unset secret = empty = rules alone
-        run: python jobwatch.py run --out report.md --digest digest.md --public-digest public.md --json jobs.json
+        run: python jobwatch.py run --out report.md --digest digest.md --public-digest public.md --json jobs.json --json-previous previous-jobs.json
 
       - name: Open an issue with new roles
         if: steps.run.outputs.new_count != '0'

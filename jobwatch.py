@@ -1313,7 +1313,8 @@ def apply_reading(job: Job, reading: dict | None) -> Job:
 # Czechia is "specific countries" for everyone.
 PUBLIC_GROUPS = {"worldwide": "Worldwide", "europe": "Europe-wide", "countries": "Specific countries",
                  "us": "US & Canada", "elsewhere": "Outside Europe & the US", "unclear": "Unclear"}
-WORLDWIDE = re.compile(r"worldwide|anywhere|global|work from anywhere|anywhere in the world")
+WORLDWIDE = re.compile(r"\bworldwide\b|\banywhere\b(?!\s+in\b)|anywhere in the world|\bglobal(ly)?\b")
+EUROPE_WORD = re.compile(r"europe|european|\bemea\b|\beu\b")
 _TAGS = {"wide", "home", "us", "elsewhere"}
 _KIND_GROUP = {"worldwide": "worldwide", "europe_wide": "europe", "us_canada": "us", "other_region": "elsewhere",
                "unstated": "unclear"}
@@ -1336,6 +1337,37 @@ def _groups_of(scope: str, regions: set[str], worldwide: bool) -> list[str]:
     if "us" in regions and scope.startswith("europe"):
         groups.append("us")
     return groups
+
+
+def _wide_kind(entry: str) -> str | None:
+    """What a location entry's wide wording means: "europe" (Europe, EMEA, EU), "world" (anywhere, worldwide,
+    global on its own), "local" (the same words next to a place: "Anywhere in the US", "Global HQ - London"),
+    or None when the entry has no wide wording."""
+    regions = entry_regions(entry)
+    if "wide" not in regions:
+        return None
+    e = entry.lower()
+    if EUROPE_WORD.search(e):
+        return "europe"
+    if regions - {"wide"} or not WORLDWIDE.search(e):
+        return "local"
+    return "world"
+
+
+def _rule_groups(copy: Job, places: list[str]) -> list[str]:
+    """The website's groups from the rules' scope, telling worldwide from Europe-wide and dropping a wide
+    reading that rests only on "anywhere"/"global" next to a place."""
+    regions = set(copy.regions)
+    if copy.scope != "europe-wide":
+        return _groups_of(copy.scope, regions, False)
+    kinds = {k for p in places if (k := _wide_kind(p))}
+    text_eu = any(r.startswith("description mentions") for r in copy.reasons)
+    if "world" in kinds:
+        return _groups_of("europe-wide", regions, True)
+    if "europe" in kinds or text_eu or not kinds:
+        return _groups_of("europe-wide", regions, False)
+    narrower = regions - {"wide"}                # only "Anywhere in the US"-style entries said wide
+    return _groups_of(_scope_of(narrower), narrower, False)
 
 
 def public_place(job: Job) -> tuple[list[str], list[str]]:
@@ -1361,8 +1393,7 @@ def public_place(job: Job) -> tuple[list[str], list[str]]:
             return [], []
         else:
             regions = set(copy.regions)
-            places = split_locations(job.locations) + list(job.form)
-            groups = _groups_of(copy.scope, regions, any(WORLDWIDE.search(p.lower()) for p in places))
+            groups = _rule_groups(copy, split_locations(job.locations) + list(job.form))
     countries = sorted(c.title() for c in regions - _TAGS) if "countries" in groups else []
     return [g for g in PUBLIC_GROUPS if g in groups], countries
 
@@ -1378,19 +1409,46 @@ def _excerpt(text: str, limit: int = EXCERPT_CHARS) -> str:
     return cut + "…"
 
 
+def _sentence_with(text: str, phrase: str, limit: int = 220) -> str:
+    """The sentence of `text` that contains `phrase` (case-insensitive), whitespace collapsed, at most `limit`
+    characters around the phrase; "" when the phrase is not there."""
+    flat = " ".join(text.split())
+    i = flat.lower().find(phrase.lower())
+    if i < 0:
+        return ""
+    start = max(flat.rfind(c, 0, i) for c in ".!?") + 1
+    ends = [j for c in ".!?" if (j := flat.find(c, i + len(phrase))) >= 0]
+    end = min(ends) + 1 if ends else len(flat)
+    start, end = max(start, i - limit // 2), min(end, i + len(phrase) + limit // 2)
+    return flat[start:end].strip()
+
+
 def _evidence(job: Job) -> str:
-    """The words a visitor can check the placement against: the model's quote, else what the posting lists."""
+    """The words a visitor can check the placement against: the model's quote, else what the posting lists plus
+    the sentence of the description the rules relied on (Europe wording, US-only wording)."""
     if job.reading and job.reading.get("quote"):
         return f"“{job.reading['quote']}”"
-    listed = "; ".join(job.locations)
-    form = "; ".join(job.form)
-    if listed and form:
-        return f"Listed as: {listed}; application form: {form}"
-    return f"Listed as: {listed}" if listed else (f"Application form: {form}" if form else "")
+    parts = []
+    if job.locations:
+        parts.append("Listed as: " + "; ".join(job.locations))
+    if job.form:
+        parts.append("application form: " + "; ".join(job.form))
+    said = [q for rx in (US_ONLY_TXT, EUROPE_TXT) if (h := _hit(rx, job.text if rx is US_ONLY_TXT else job.text.lower()))
+            and (q := _sentence_with(job.text, h))]
+    if said:
+        parts.append("the posting says: " + " … ".join(f"“{q}”" for q in _dedupe(said)))
+    out = "; ".join(parts)
+    return out[:1].upper() + out[1:]
 
 
-def export_role(job: Job, first_seen: str, broad: bool, student: bool) -> dict | None:
-    """One role as the website shows it; None when the role is not remote. Nothing personal (fit, profile, notes)."""
+def board_id(ats: str, slug: str) -> str:
+    """The board a role was read from, as the export records it ("ashby:proxima")."""
+    return f"{ats}:{slug.lower()}"
+
+
+def export_role(job: Job, first_seen: str, broad: bool, student: bool, seen: str = "") -> dict | None:
+    """One role as the website shows it; None when the role is not remote. Nothing personal (fit, profile, notes).
+    `seen` is the last day the role was on its board (default: first_seen)."""
     if not re.match(r"https?://", job.url, re.I):
         return None                          # the site links every role; only web addresses are safe to link
     groups, countries = public_place(job)
@@ -1400,7 +1458,8 @@ def export_role(job: Job, first_seen: str, broad: bool, student: bool) -> dict |
             "system": system_name(job.ats), "posted": job.posted, "first_seen": first_seen,
             "locations": list(job.locations), "groups": groups, "countries": countries,
             "evidence": _evidence(job), "summary": job.summary, "excerpt": _excerpt(job.text),
-            "broad": broad, "student": student}
+            "broad": broad, "student": student, "board": board_id(job.ats, job.slug or job.company),
+            "seen": seen or first_seen}
 
 
 def record_first_seen(state: dict, keys: list[str], today: date, keep_days: int = 60) -> None:
@@ -1414,14 +1473,26 @@ def record_first_seen(state: dict, keys: list[str], today: date, keep_days: int 
         del seen[k]
 
 
+CARRY_DAYS = 14
+
+
 def export_jobs(roles: list[tuple[Job, bool, bool]], state: dict, today: date, generated: str,
-                boards_read: int) -> dict:
+                boards_read: int, previous: dict | None = None, read_today: set[str] | None = None) -> dict:
     """The website's jobs.json: every remote role, newest first, with counts per group. roles: (job, broad,
-    student)."""
+    student). Roles in `previous` (yesterday's jobs.json) whose board was not read today (rotation, throttling,
+    a network error) are kept for up to CARRY_DAYS after they were last seen; a board read today speaks for
+    itself, so its roles that are gone stay gone."""
     placed = [(j, b, s) for j, b, s in roles if public_place(j)[0]]
     record_first_seen(state, [j.key for j, _, _ in placed], today)
     seen = state["first_seen"]
-    out = [r for j, b, s in placed if (r := export_role(j, seen[j.key]["first"], b, s))]
+    out = [r for j, b, s in placed if (r := export_role(j, seen[j.key]["first"], b, s, today.isoformat()))]
+    keys, read_today = {r["key"] for r in out}, read_today or set()
+    cutoff = (today - timedelta(days=CARRY_DAYS)).isoformat()
+    for r in (previous or {}).get("roles", []):
+        if (isinstance(r, dict) and r.get("key") not in keys and r.get("board") and r["board"] not in read_today
+                and str(r.get("seen", "")) >= cutoff and str(r.get("url", "")).startswith(("http://", "https://"))):
+            out.append(r)
+            keys.add(r["key"])
     out.sort(key=lambda r: (r["first_seen"], r["posted"] or ""), reverse=True)
     counts = {g: sum(1 for r in out if g in r["groups"]) for g in PUBLIC_GROUPS}
     return {"generated": generated, "boards_read": boards_read, "counts": counts, "roles": out}
@@ -2515,7 +2586,8 @@ def same_posting_once(by_url: dict[str, Job], twins: dict[int, list[Job]] | None
 
 def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=fetch_text,
         today: date | None = None, client=None, post=None, digest_out: Path | None = None,
-        public_out: Path | None = None, json_out: Path | None = None) -> tuple[str, int]:
+        public_out: Path | None = None, json_out: Path | None = None,
+        json_previous: Path | None = None) -> tuple[str, int]:
     today = today or date.today()
     cfg = tomllib.loads(config.read_text())
     set_home(cfg)
@@ -2832,8 +2904,18 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     n_boards = len(boards) + len(learned) + len(discovered)
     if json_out:
         generated = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        data = export_jobs(pool, state, today, generated, n_boards)
-        json_out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        previous = None
+        if json_previous and json_previous.exists():
+            try:
+                previous = json.loads(json_previous.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                previous = None              # no usable previous list: today's roles only
+        read_today = {board_id(a, s_) for _, a, s_ in read_ok}
+        try:                                      # the website never costs the owner the run or the state
+            data = export_jobs(pool, state, today, generated, n_boards, previous, read_today)
+            json_out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        except Exception as e:
+            notes.append(f"{json_out.name} was not written ({e}); the website keeps yesterday's roles.")
     prune_state(state, today)
     save_state(state_path, state)
 
@@ -2898,6 +2980,8 @@ def main(argv=None) -> int:
     r.add_argument("--digest", type=Path, help="also write the short digest (the issue body) here")
     r.add_argument("--public-digest", type=Path, help="also write the public digest ([public_digest]) here")
     r.add_argument("--json", type=Path, help="also write every role found, for the website, here (jobs.json)")
+    r.add_argument("--json-previous", type=Path, help="the previous jobs.json: roles on boards not read today are "
+                                                       "kept from it for up to 14 days")
     p = sub.add_parser("probe", help="detect which ATS/slug companies use")
     p.add_argument("names", nargs="+")
     d = sub.add_parser("discover", help="find job boards in Common Crawl and save them for `run`")
@@ -2973,7 +3057,7 @@ def main(argv=None) -> int:
         return 0
 
     report, n_new = run(a.config, a.state, a.out, a.all, digest_out=a.digest, public_out=a.public_digest,
-                        json_out=a.json)
+                        json_out=a.json, json_previous=a.json_previous)
     print(report)
     if gh_out := os.environ.get("GITHUB_OUTPUT"):
         with open(gh_out, "a") as fh:

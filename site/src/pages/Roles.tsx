@@ -5,7 +5,7 @@ import { Notice } from "../components/Notice";
 import { RoleList, SkeletonList } from "../components/RoleList";
 import { Toolbar } from "../components/Toolbar";
 import { longDate, plural, REPO, stamp } from "../format";
-import { countByGroup, filterRoles, GROUPS, isNew, isoDay, isStale } from "../roles";
+import { countByGroup, filterRoles, GROUPS, isNew, isStale } from "../roles";
 import { readPrefs, writePrefs, type Prefs } from "../storage";
 import type { GroupId, Snapshot } from "../types";
 
@@ -29,15 +29,19 @@ export function Roles({ load, now = new Date() }: Props) {
     return () => { live = false; };
   }, [load]);
 
-  useEffect(() => { writePrefs(prefs); }, [prefs]);
+  // Filters are saved as they change; the visit date is kept as last stored (see below), never rolled back.
+  useEffect(() => { writePrefs({ ...prefs, lastVisit: readPrefs().lastVisit }); }, [prefs]);
 
-  // After a short look, today counts as visited: tomorrow, "new" means new since today.
+  // After a short look, this list counts as seen. The day stored is the day of the data, not the visitor's
+  // clock: a visit before the morning run has not seen that day's roles yet.
   useEffect(() => {
-    const mark = () => writePrefs({ ...readPrefs(), lastVisit: isoDay(now) });
+    if (!snap) return;
+    const seenDay = snap.generated.slice(0, 10);
+    const mark = () => writePrefs({ ...readPrefs(), lastVisit: seenDay });
     const t = window.setTimeout(mark, SEEN_AFTER_MS);
     window.addEventListener("pagehide", mark);
     return () => { window.clearTimeout(t); window.removeEventListener("pagehide", mark); };
-  }, [now]);
+  }, [snap]);
 
   const lastVisit = initial.lastVisit;
   const update = (p: Partial<Prefs>) => setPrefs((old) => ({ ...old, ...p }));

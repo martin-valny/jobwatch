@@ -2359,7 +2359,7 @@ def test_export_role_carries_only_public_fields():
     job.fit, job.fit_why, job.verify = 9, ["secret"], "check"
     r = jw.export_role(job, "2026-12-01", broad=False, student=False)
     assert set(r) == {"key", "title", "company", "url", "system", "posted", "first_seen", "locations", "groups",
-                      "countries", "evidence", "summary", "excerpt", "broad", "student"}
+                      "countries", "evidence", "summary", "excerpt", "broad", "student", "board", "seen"}
     assert r["company"] == "Acme Bio" and r["system"] == "Ashby" and r["groups"] == ["europe"]
     assert r["evidence"] == "Listed as: Remote, Europe" and r["summary"] == ""
     assert len(r["excerpt"]) <= 400 and "  " not in r["excerpt"] and "\n" not in r["excerpt"]
@@ -2418,3 +2418,65 @@ def test_export_drops_a_role_whose_link_is_not_a_web_address():
     job = jw.classify(jw.Job("acme", "ashby", "1", "Computational Biologist", ["Remote, Europe"], True,
                              "javascript:alert(1)"))
     assert jw.export_role(job, "2026-12-01", False, False) is None
+
+
+def test_anywhere_in_the_us_is_not_worldwide():
+    # Review finding: "anywhere" or "global" next to a US or office place is not a worldwide role.
+    def place(*locs):
+        return jw.public_place(jw.Job("A", "ashby", "1", "Scientist", list(locs), True, "https://x.org/1"))[0]
+    assert place("Remote - Anywhere in the US") == ["us"]
+    assert place("Remote (Anywhere in US)") == ["us"]
+    assert place("US - Remote (Anywhere)") == ["us"]
+    assert "worldwide" not in place("Remote", "Global HQ - London")
+    assert place("Remote - anywhere in Europe") == ["europe"]
+    assert place("Remote, anywhere in the world") == ["worldwide"]
+
+
+def test_evidence_quotes_the_description_when_it_decided():
+    # Review finding: a role placed by its description showed only "Listed as: Remote".
+    text = ("We build models for cancer genomics. " * 15 + "Applicants must reside in the United States and be "
+            "authorized to work there. " + "We value curiosity. " * 5)
+    job = jw.classify(jw.Job("acme", "ashby", "1", "Bioinformatics Scientist", ["Remote"], True,
+                             "https://jobs.ashbyhq.com/acme/1", text=text))
+    r = jw.export_role(job, "2026-12-01", False, False)
+    assert r["groups"] == ["us"]
+    assert r["evidence"].startswith("Listed as: Remote; the posting says: “")
+    assert "must reside in the United States" in r["evidence"]
+    eu = jw.classify(jw.Job("acme", "ashby", "2", "Bioinformatics Scientist", ["Remote"], True,
+                            "https://jobs.ashbyhq.com/acme/2", text="You can work from anywhere in Europe. " + "x " * 50))
+    assert "anywhere in Europe" in jw.export_role(eu, "2026-12-01", False, False)["evidence"]
+
+
+def test_roles_on_a_board_not_read_today_stay_on_the_site(tmp_path: Path):
+    # Review finding: boards are read in rotation and a throttled system is skipped for the day, so their roles
+    # vanished from the site for days. Kept from the previous jobs.json for up to 14 days after last seen.
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["computational"]\nverdicts = ["us-remote", "europe-remote"]\n'
+                   '[[company]]\nname = "P"\nats = "ashby"\nslug = "proxima"\n')
+    state, prev, out = tmp_path / "s.json", tmp_path / "prev.json", tmp_path / "jobs.json"
+    ok = fake_fetch({("ashby", "proxima"): ASHBY})
+    def down(url):
+        raise jw.urllib.error.URLError("timed out")
+    jw.run(cfg, state, None, False, ok, today=date(2026, 12, 1), json_out=prev)
+    first = json.loads(prev.read_text())["roles"]
+    assert first and all(r["seen"] == "2026-12-01" and r["board"] == "ashby:proxima" for r in first)
+    jw.run(cfg, state, None, False, down, today=date(2026, 12, 3), json_out=out, json_previous=prev)
+    assert [r["key"] for r in json.loads(out.read_text())["roles"]] == [r["key"] for r in first]
+    jw.run(cfg, state, None, False, down, today=date(2026, 12, 16), json_out=out, json_previous=prev)
+    assert json.loads(out.read_text())["roles"] == []                       # 15 days unseen: dropped
+    gone = fake_fetch({("ashby", "proxima"): {"jobs": []}})
+    jw.run(cfg, state, None, False, gone, today=date(2026, 12, 3), json_out=out, json_previous=prev)
+    assert json.loads(out.read_text())["roles"] == []                       # read, and the role is gone
+
+
+def test_a_failed_export_does_not_stop_the_run(tmp_path: Path, monkeypatch):
+    # Review finding: an error in the website export aborted the run before the state was saved.
+    cfg = tmp_path / "companies.toml"; cfg.write_text(CONFIG)
+    state = tmp_path / "state.json"
+    def broken(*a, **k):
+        raise ValueError("unexpected reading shape")
+    monkeypatch.setattr(jw, "export_jobs", broken)
+    report, n_new = jw.run(cfg, state, None, False, fake_fetch({("ashby", "proxima"): ASHBY, ("greenhouse", "acme"): GREENHOUSE}),
+                           today=date(2026, 10, 19), json_out=tmp_path / "jobs.json")
+    assert n_new == 2 and state.exists() and not (tmp_path / "jobs.json").exists()
+    assert "jobs.json was not written (unexpected reading shape)" in report

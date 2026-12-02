@@ -55,7 +55,7 @@ export function filterRoles(roles: Role[], f: Filters, lastVisit: string | null,
 
 /** The day's snapshot. In development, without a real jobs.json, the synthetic sample is used. */
 export async function loadSnapshot(url = "jobs.json"): Promise<Snapshot> {
-  const res = await fetch(url, { cache: "no-cache" });
+  const res = await fetch(url);              // index.html preloads jobs.json; this picks it up
   if (!res.ok) {
     if (import.meta.env.DEV && url === "jobs.json") return loadSnapshot("jobs.sample.json");
     throw new Error(`jobs.json: HTTP ${res.status}`);

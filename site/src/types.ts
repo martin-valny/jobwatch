@@ -17,6 +17,9 @@ export interface Role {
   excerpt: string;
   broad: boolean;
   student: boolean;
+  /** The board it was read from, and the last day it was seen there. */
+  board?: string;
+  seen?: string;
 }
 
 export interface Snapshot {

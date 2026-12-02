@@ -69,7 +69,9 @@ python jobwatch.py run --out report.md --digest digest.md --public-digest public
 - `--json jobs.json` writes every role found, for the website: the strict and broader title matches and the
   student roles, before your own filters, so US-only roles are there too. Each role is placed without your
   `[home]` (a role naming only Czechia is "specific countries"), carries the words its placement rests on, and
-  has the date jobwatch first saw it (kept in the state file for 60 days after the role disappears). Fit scores,
+  has the date jobwatch first saw it (kept in the state file for 60 days after the role disappears). With
+  `--json-previous` (the list published the day before), roles on boards not read this run (rotation,
+  throttling, a network error) stay listed for up to 14 days after they were last seen. Fit scores,
   profile matches and internal notes are left out.
 
 ```markdown

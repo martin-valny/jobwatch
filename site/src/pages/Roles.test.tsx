@@ -117,6 +117,15 @@ describe("Roles page", () => {
     expect(screen.getByText("Bioinformatics Scientist")).toBeInTheDocument();
   });
 
+  it("remembers the day of the data seen, not the visitor's clock", async () => {
+    // Review finding: a visit before the morning run stored today's date, so that day's roles were never New.
+    await show(snapshot({ generated: "2026-12-01T05:41:00Z" }));      // NOW is 2026-12-02 08:00 UTC
+    window.dispatchEvent(new Event("pagehide"));
+    expect(JSON.parse(localStorage.getItem("jobwatch.prefs.v1")!).lastVisit).toBe("2026-12-01");
+    fireEvent.click(screen.getByRole("button", { name: /US & Canada/ }));   // a later filter change keeps it
+    expect(JSON.parse(localStorage.getItem("jobwatch.prefs.v1")!).lastVisit).toBe("2026-12-01");
+  });
+
   it("says when the list is out of date", async () => {
     await show(snapshot({ generated: "2026-11-29T05:41:00Z" }));
     expect(screen.getByText(/This list was last updated on 29 Nov 2026/)).toBeInTheDocument();
