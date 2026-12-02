@@ -147,3 +147,15 @@ h1 { font-size: clamp(26px, 3vw, 34px); line-height: 1.12; letter-spacing: -0.01
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* How it works */
+.prose { max-width: 820px; margin: 0; }
+.prose h2 { font-size: 21px; margin: 32px 0 6px; letter-spacing: -0.01em; }
+.prose p, .prose li { max-width: 72ch; }
+.prose ul { padding-left: 1.2em; }
+.prose li + li { margin-top: 4px; }
+.table-wrap { overflow-x: auto; margin: 12px 0; }
+.data { border-collapse: collapse; background: var(--paper); font-variant-numeric: tabular-nums; min-width: 560px; }
+.data th, .data td { padding: 8px 12px; border-bottom: 1px solid var(--rule); text-align: left; }
+.data thead th { font-size: 13px; color: var(--ink-2); border-bottom: 1.5px solid var(--ink); font-weight: 600; }
+.data tbody th { font-weight: 600; }
