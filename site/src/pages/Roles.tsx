@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
+import { Filters } from "../components/Filters";
 import { Header } from "../components/Header";
-import { Legend } from "../components/Legend";
 import { Notice } from "../components/Notice";
-import { RoleList, SkeletonList } from "../components/RoleList";
+import { RoleList, rowId, SkeletonList } from "../components/RoleList";
+import { RolePanel } from "../components/RolePanel";
 import { Toolbar } from "../components/Toolbar";
+import { DotMap } from "../map/DotMap";
+import { dotGroups } from "../map/dots";
 import { longDate, plural, REPO, stamp } from "../format";
 import { countByGroup, filterRoles, GROUPS, isNew, isStale } from "../roles";
 import { readPrefs, writePrefs, type Prefs } from "../storage";
-import type { GroupId, Snapshot } from "../types";
+import type { GroupId, Role, Snapshot } from "../types";
 
 interface Props {
   load: () => Promise<Snapshot>;
@@ -16,12 +19,14 @@ interface Props {
 
 const SEEN_AFTER_MS = 10_000;
 
-export function Roles({ load, now = new Date() }: Props) {
+export function Roles({ load, now: nowProp }: Props) {
+  const [now] = useState(() => nowProp ?? new Date());
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [failed, setFailed] = useState(false);
   const [initial] = useState(readPrefs);            // lastVisit as it was when the page opened
   const [prefs, setPrefs] = useState<Prefs>(initial);
   const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -53,6 +58,23 @@ export function Roles({ load, now = new Date() }: Props) {
     () => filterRoles(visible, { groups: prefs.groups, query, newOnly: prefs.newOnly, showBroad: prefs.showBroad }, lastVisit, now),
     [visible, prefs, query, lastVisit, now]);
   const newCount = useMemo(() => visible.filter((r) => isNew(r, lastVisit, now)).length, [visible, lastVisit, now]);
+  const lit = useMemo(() => dotGroups(prefs.groups, []), [prefs.groups]);
+  const open = shown.find((r) => r.key === selected) ?? null;
+
+  // A role filtered away takes its panel with it.
+  useEffect(() => { if (selected && !open) setSelected(null); }, [selected, open]);
+
+  const close = () => {
+    const key = selected;
+    setSelected(null);
+    if (key) document.getElementById(rowId(key))?.focus();          // back to the role it came from
+  };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   if (failed) {
     return (
@@ -87,20 +109,27 @@ export function Roles({ load, now = new Date() }: Props) {
           closed since.
         </Notice>
       )}
-      <main className="page">
-        <h1>Remote roles in computational biology</h1>
-        <p className="lede">
-          {plural(snap.roles.filter((r) => !r.broad).length, "role")} found today across {plural(snap.boards_read, "job board")}.
-          Pick where you can work from; every role shows the words in the posting that decide it.
-        </p>
-        <Legend counts={countByGroup(visible)} on={prefs.groups} onToggle={toggle} />
+      <main className={open ? "page has-panel" : "page"}>
+        <section className="intro">
+          <div>
+            <h1>Remote roles in computational biology</h1>
+            <p className="lede">
+              {plural(snap.roles.filter((r) => !r.broad).length, "role")} across {plural(snap.boards_read, "job board")},
+              read every morning. Pick where you can work from; every role shows the words in the posting that decide it.
+            </p>
+          </div>
+          <DotMap className="hero-map" lit={lit} title="" />
+        </section>
+        <Filters counts={countByGroup(visible)} on={prefs.groups} onToggle={toggle} />
         <Toolbar query={query} onQuery={setQuery} newOnly={prefs.newOnly} onNewOnly={(v) => update({ newOnly: v })}
           newCount={newCount} total={visible.length} />
         <p className="count" aria-live="polite">
           {plural(shown.length, "role")}{shown.length > 1 ? " · new first, then most recently posted" : ""}
         </p>
         {shown.length > 0 ? (
-          <RoleList roles={shown} isFresh={(r) => isNew(r, lastVisit, now)} />
+          <RoleList key={`${prefs.groups.join()}|${prefs.newOnly}|${prefs.showBroad}`} roles={shown}
+            isFresh={(r: Role) => isNew(r, lastVisit, now)} selected={selected} cursor={selected}
+            onOpen={(r) => setSelected(r.key === selected ? null : r.key)} />
         ) : groupsOff ? (
           <Notice>
             <p>No roles match: every group is switched off.</p>
@@ -118,7 +147,8 @@ export function Roles({ load, now = new Date() }: Props) {
           Show broader matches (looser title filter, less relevant)
         </label>
       </main>
-      <footer className="foot">
+      {open && <RolePanel role={open} onClose={close} />}
+      <footer className={open ? "foot has-panel" : "foot"}>
         <p>Data from {longDate(snap.generated)}. jobwatch reads public job boards once a day; it never applies for you.</p>
         <p><a href={REPO}>Source code on GitHub</a></p>
       </footer>

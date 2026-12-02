@@ -73,20 +73,37 @@ describe("Roles page", () => {
 
   it("tags student roles", async () => {
     await show();
-    const row = screen.getByText("Bioinformatics Intern").closest("tr")!;
+    const row = screen.getByText("Bioinformatics Intern").closest("[data-row]") as HTMLElement;
     expect(within(row).getByText("Student / intern")).toBeInTheDocument();
   });
 
-  it("opens a role in place with its map, summary, evidence and Apply link", async () => {
+  it("opens a role in a side panel with its map, summary, evidence and Apply link", async () => {
     await show();
     fireEvent.click(screen.getByRole("button", { name: /ML Scientist/ }));
-    expect(screen.getByText("Builds protein models.")).toBeInTheDocument();
-    expect(screen.getByText(/Listed as: Remote, Europe/)).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /Europe-wide/ })).toBeInTheDocument();
-    const apply = screen.getByRole("link", { name: /Apply on Cradle/ });
+    const panel = screen.getByRole("dialog", { name: "ML Scientist" });
+    expect(within(panel).getByText("Builds protein models.")).toBeInTheDocument();
+    expect(within(panel).getByText(/Listed as: Remote, Europe/)).toBeInTheDocument();
+    expect(within(panel).getByRole("img", { name: /Europe-wide/ })).toBeInTheDocument();
+    const apply = within(panel).getByRole("link", { name: /Apply on Cradle/ });
     expect(apply).toHaveAttribute("href", "https://example.org/2");
     expect(apply).toHaveAttribute("target", "_blank");
     expect(apply.getAttribute("rel")).toContain("noopener");
+  });
+
+  it("closes the panel with Esc and returns focus to the role", async () => {
+    await show();
+    const row = screen.getByRole("button", { name: /ML Scientist/ });
+    fireEvent.click(row);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("closes the panel when its role is filtered away", async () => {
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /ML Scientist/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Europe-wide/ }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("falls back to the posting excerpt when there is no summary", async () => {
