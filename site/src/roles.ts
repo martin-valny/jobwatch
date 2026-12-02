@@ -55,14 +55,21 @@ export function filterRoles(roles: Role[], f: Filters, lastVisit: string | null,
     || a.title.localeCompare(b.title));
 }
 
-/** The day's snapshot. In development, without a real jobs.json, the synthetic sample is used. */
+/** The day's snapshot. In development, without a real jobs.json, the synthetic sample is used. Vite answers a
+ * missing file with index.html and HTTP 200, so a reply that is not JSON counts as missing too. */
 export async function loadSnapshot(url = "jobs.json"): Promise<Snapshot> {
-  const res = await fetch(url);              // index.html preloads jobs.json; this picks it up
-  if (!res.ok) {
-    if (import.meta.env.DEV && url === "jobs.json") return loadSnapshot("jobs.sample.json");
-    throw new Error(`jobs.json: HTTP ${res.status}`);
+  const dev = import.meta.env.DEV && url === "jobs.json";
+  let status = 0;
+  try {
+    const res = await fetch(url);              // index.html preloads jobs.json; this picks it up
+    status = res.status;
+    const type = res.headers?.get?.("content-type") ?? "";
+    if (res.ok && !/html/i.test(type)) return (await res.json()) as Snapshot;
+  } catch {
+    // not JSON, or no network: handled below
   }
-  return (await res.json()) as Snapshot;
+  if (dev) return loadSnapshot("jobs.sample.json");
+  throw new Error(`${url}: HTTP ${status}`);
 }
 
 /** How many of these roles are in each group (a role in two groups counts in both). */

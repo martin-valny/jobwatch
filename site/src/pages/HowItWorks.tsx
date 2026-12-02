@@ -1,5 +1,9 @@
+import { useEffect, useMemo, useState } from "react";
 import { Header } from "../components/Header";
-import { REPO } from "../format";
+import { DotMap } from "../map/DotMap";
+import { rolesDensity } from "../map/dots";
+import type { Snapshot } from "../types";
+import { plural, REPO } from "../format";
 
 const EVAL = `${REPO}/blob/main/eval/README.md`;
 
@@ -9,7 +13,16 @@ const ACCURACY = [
   { run: "Rules plus model, reading 2", open: "12 of 12", size: 18, closed: 2, unclear: 4 },
 ];
 
-export function HowItWorks() {
+export function HowItWorks({ load }: { load?: () => Promise<Snapshot> }) {
+  // The map is a picture of today's list; without the list (offline, a failed load) it is simply left out.
+  const [snap, setSnap] = useState<Snapshot | null>(null);
+  useEffect(() => {
+    let live = true;
+    load?.().then((s) => live && setSnap(s), () => {});
+    return () => { live = false; };
+  }, [load]);
+  const roles = useMemo(() => (snap ? snap.roles.filter((r) => !r.broad) : []), [snap]);
+  const lit = useMemo(() => rolesDensity(roles), [roles]);
   return (
     <>
       <Header current="how" />
@@ -47,6 +60,12 @@ export function HowItWorks() {
           <li><strong>Outside Europe &amp; the US</strong>: another named region or country.</li>
           <li><strong>Unclear</strong>: remote, but the posting does not say where. Ask the recruiter.</li>
         </ul>
+        {snap && (
+          <figure className="how-figure">
+            <DotMap className="how-map" lit={lit} title={`Where the ${plural(roles.length, "role")} on the list can be done from`} />
+            <figcaption className="how-map-label">Brighter where more of these roles can be done from</figcaption>
+          </figure>
+        )}
 
         <h2>How well it works</h2>
         <p>

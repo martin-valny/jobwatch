@@ -20,5 +20,5 @@ export function App() {
   useEffect(() => {
     document.title = page === "how" ? "How it works · jobwatch" : "jobwatch · remote roles in computational biology";
   }, [page]);
-  return page === "how" ? <HowItWorks /> : <Roles load={load} />;
+  return page === "how" ? <HowItWorks load={load} /> : <Roles load={load} />;
 }

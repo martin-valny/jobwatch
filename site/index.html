@@ -7,8 +7,16 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..600&display=swap" rel="stylesheet" />
     <link rel="preload" href="jobs.json" as="fetch" crossorigin />
-    <meta name="theme-color" content="#08090a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#0e0f11" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#fbfbfc" media="(prefers-color-scheme: light)" />
+    <script>
+      // The saved theme, else the system's, before first paint.
+      try {
+        var t = localStorage.getItem("jobwatch.theme");
+        if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
     <title>jobwatch · remote roles in computational biology</title>
     <meta name="description" content="Every remote role in computational biology, bioinformatics and AI-for-bio that jobwatch finds on thousands of public job boards, sorted by where it can be done from." />
   </head>
@@ -16,11 +24,13 @@
     <div id="root">
       <!-- Shown until the app starts; React replaces it. -->
       <header class="bar"><a class="brand" href="#/">jobwatch</a><nav aria-label="Main"><a href="#/">Roles</a><a href="#/how-it-works">How it works</a><a href="https://github.com/martin-valny/jobwatch">GitHub</a></nav></header>
-      <main class="page">
-        <h1>Remote roles in computational biology</h1>
-        <p class="lede">Loading today's roles…</p>
-        <div class="skeleton" aria-busy="true"><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
-      </main>
+      <div class="app">
+        <main class="list">
+          <h1 class="visually-hidden">Remote roles in computational biology</h1>
+          <p class="intro">Loading today's roles…</p>
+          <div class="skeleton" aria-busy="true"><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
+        </main>
+      </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

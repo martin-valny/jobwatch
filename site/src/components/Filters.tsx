@@ -9,15 +9,16 @@ interface Props {
   onToggle: (g: GroupId) => void;
 }
 
-/** One chip per group: its symbol, its name, how many roles. Pressed chips are the groups shown. */
+/** The sidebar: one line per group, its ring, its name, how many roles. Pressed lines are the groups shown. */
 export function Filters({ counts, on, onToggle }: Props) {
   return (
-    <div className="chips" role="group" aria-label="Where the role can be done from">
+    <div className="side" role="group" aria-label="Where the role can be done from">
+      <p className="side-title" aria-hidden="true">Where the role can be done from</p>
       {GROUPS.map((g) => (
-        <button key={g.id} type="button" className={counts[g.id] ? "chip" : "chip is-empty"} data-group={g.id}
+        <button key={g.id} type="button" className={counts[g.id] ? "side-item" : "side-item is-empty"} data-group={g.id}
           aria-pressed={on.includes(g.id)} onClick={() => onToggle(g.id)}>
           <GroupGlyph group={g.id} />
-          <span>{g.label}</span>
+          <span className="side-label">{g.label}</span>
           <Count n={counts[g.id] ?? 0} />
         </button>
       ))}
@@ -26,5 +27,5 @@ export function Filters({ counts, on, onToggle }: Props) {
 }
 
 function Count({ n }: { n: number }) {
-  return <span className="chip-count">{useTween(n).toLocaleString("en-GB")}</span>;
+  return <span className="side-count">{useTween(n).toLocaleString("en-GB")}</span>;
 }
