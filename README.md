@@ -66,6 +66,11 @@ python jobwatch.py run --out report.md --digest digest.md --public-digest public
   scores, no summaries (they are the model's words, not the posting's), no student or broader sections, and a
   plain `⚠ check` instead of any internal note. It is only written,
   never posted; publishing it is a separate decision. Without a `[public_digest]` block it is not written.
+- `--json jobs.json` writes every role found, for the website: the strict and broader title matches and the
+  student roles, before your own filters, so US-only roles are there too. Each role is placed without your
+  `[home]` (a role naming only Czechia is "specific countries"), carries the words its placement rests on, and
+  has the date jobwatch first saw it (kept in the state file for 60 days after the role disappears). Fit scores,
+  profile matches and internal notes are left out.
 
 ```markdown
 # jobwatch, 2026-11-24

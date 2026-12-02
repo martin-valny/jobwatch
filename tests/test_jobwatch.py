@@ -2380,3 +2380,34 @@ def test_first_seen_is_kept_and_pruned():
     jw.record_first_seen(state, ["a"], date(2026, 12, 2))
     assert state["first_seen"]["a"] == {"first": "2026-12-01", "last": "2026-12-02"}
     assert "old" not in state["first_seen"]
+
+
+def test_run_writes_every_role_to_json(tmp_path: Path):
+    cfg = tmp_path / "companies.toml"; cfg.write_text(CONFIG)
+    state, out = tmp_path / "state.json", tmp_path / "jobs.json"
+    fetch = fake_fetch({("ashby", "proxima"): ASHBY, ("greenhouse", "acme"): GREENHOUSE})
+    _, n_new = jw.run(cfg, state, None, False, fetch, today=date(2026, 10, 19), json_out=out)
+    data = json.loads(out.read_text())
+    assert n_new == 2                                                  # the issue count is unchanged
+    assert any(r["groups"] == ["us"] for r in data["roles"])           # the US-only role is on the site
+    assert data["counts"]["us"] >= 1 and data["boards_read"] >= 2
+    assert all("fit" not in r for r in data["roles"])
+    jw.run(cfg, state, None, False, fetch, today=date(2026, 10, 20), json_out=out)
+    again = json.loads(out.read_text())
+    assert {r["key"]: r["first_seen"] for r in again["roles"]} == {r["key"]: r["first_seen"] for r in data["roles"]}
+
+
+def test_a_posting_on_two_boards_is_exported_once(tmp_path: Path):
+    text = "Principal Biostatistician leading statistical work on oncology trials. " * 10
+    def board(i):
+        return {"jobs": [{"id": i, "title": "Principal Biostatistician", "location": "Remote, Poland", "isListed": True,
+                          "jobUrl": f"https://jobs.ashbyhq.com/b{i}/{i}", "descriptionPlain": text}]}
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[filters]\ninclude_titles = ["biostatistician"]\n'
+                   '[[company]]\nname = "Precision for Medicine"\nats = "ashby"\nslug = "b1"\n'
+                   '[[company]]\nname = "Precision Medicine Group"\nats = "ashby"\nslug = "b2"\n')
+    out = tmp_path / "jobs.json"
+    jw.run(cfg, tmp_path / "s.json", None, False, fake_fetch({("ashby", "b1"): board(1), ("ashby", "b2"): board(2)}),
+           today=date(2026, 11, 24), json_out=out)
+    roles = json.loads(out.read_text())["roles"]
+    assert [r["title"] for r in roles] == ["Principal Biostatistician"] and roles[0]["countries"] == ["Poland"]

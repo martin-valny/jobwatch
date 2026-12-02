@@ -35,7 +35,7 @@ jobs:
         id: run
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # unset secret = empty = rules alone
-        run: python jobwatch.py run --out report.md --digest digest.md --public-digest public.md
+        run: python jobwatch.py run --out report.md --digest digest.md --public-digest public.md --json jobs.json
 
       - name: Open an issue with new roles
         if: steps.run.outputs.new_count != '0'
@@ -55,6 +55,7 @@ jobs:
             report.md
             digest.md
             public.md
+            jobs.json
           if-no-files-found: ignore
           retention-days: 30
 

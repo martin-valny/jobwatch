@@ -2513,7 +2513,7 @@ def same_posting_once(by_url: dict[str, Job], twins: dict[int, list[Job]] | None
 
 def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=fetch_text,
         today: date | None = None, client=None, post=None, digest_out: Path | None = None,
-        public_out: Path | None = None) -> tuple[str, int]:
+        public_out: Path | None = None, json_out: Path | None = None) -> tuple[str, int]:
     today = today or date.today()
     cfg = tomllib.loads(config.read_text())
     set_home(cfg)
@@ -2782,6 +2782,7 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
     strict = {id(j) for j in title_hits} | student_ids
     broad_matches = [judge(j) for j in by_url.values()
                      if broad_include and id(j) not in strict and title_matches(j.title, broad_include, exclude)]
+    broad_all = list(broad_matches)                  # the website shows them all, whatever the owner's filters
     broad_matches = [j for j in broad_matches if j.verdict in wanted and (not languages or language_ok(j, languages))]
     for j in broad_matches:
         j.bio = bio_connection(j, bio_hints) if bio_hints else []
@@ -2815,12 +2816,26 @@ def run(config: Path, state_path: Path, out: Path | None, show_all: bool, fetch=
         mark_seen(matches)
         mark_seen(broad_shown)
         mark_seen(students_shown)
-    name_boards(matches + broad_shown + students_shown, state.setdefault("board_names", {}), post)
+    # The website's pool: every role whose title matches (student ones included), every broader-title role and
+    # every student role, before the owner's own filters; each posting once.
+    pool, pooled = [], set()
+    for j, broad in [(j, False) for j in title_hits] + [(j, True) for j in broad_all] + [(j, False) for j in students_all]:
+        if id(j) not in pooled:
+            pooled.add(id(j))
+            pool.append((j, broad, id(j) in student_ids or any(r.search(j.title) for r in stu_titles)))
+    shown_ids = {id(j) for j in matches + broad_shown + students_shown}
+    name_boards(matches + broad_shown + students_shown + ([j for j, _, _ in pool if id(j) not in shown_ids]
+                                                          if json_out else []),
+                state.setdefault("board_names", {}), post)
+    n_boards = len(boards) + len(learned) + len(discovered)
+    if json_out:
+        generated = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        data = export_jobs(pool, state, today, generated, n_boards)
+        json_out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     prune_state(state, today)
     save_state(state_path, state)
 
     shown = matches if show_all else new
-    n_boards = len(boards) + len(learned) + len(discovered)
     if vc_boards:
         discovery_line = (discovery_line + " " if discovery_line else "") + \
             f"Searched {len(vc_boards)} investor portfolio boards for: {', '.join(keywords)}."
@@ -2880,6 +2895,7 @@ def main(argv=None) -> int:
     r.add_argument("--all", action="store_true", help="show all current matches, not only new ones")
     r.add_argument("--digest", type=Path, help="also write the short digest (the issue body) here")
     r.add_argument("--public-digest", type=Path, help="also write the public digest ([public_digest]) here")
+    r.add_argument("--json", type=Path, help="also write every role found, for the website, here (jobs.json)")
     p = sub.add_parser("probe", help="detect which ATS/slug companies use")
     p.add_argument("names", nargs="+")
     d = sub.add_parser("discover", help="find job boards in Common Crawl and save them for `run`")
@@ -2954,7 +2970,8 @@ def main(argv=None) -> int:
             return 1
         return 0
 
-    report, n_new = run(a.config, a.state, a.out, a.all, digest_out=a.digest, public_out=a.public_digest)
+    report, n_new = run(a.config, a.state, a.out, a.all, digest_out=a.digest, public_out=a.public_digest,
+                        json_out=a.json)
     print(report)
     if gh_out := os.environ.get("GITHUB_OUTPUT"):
         with open(gh_out, "a") as fh:
