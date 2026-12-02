@@ -73,20 +73,83 @@ describe("Roles page", () => {
 
   it("tags student roles", async () => {
     await show();
-    const row = screen.getByText("Bioinformatics Intern").closest("tr")!;
+    const row = screen.getByText("Bioinformatics Intern").closest("[data-row]") as HTMLElement;
     expect(within(row).getByText("Student / intern")).toBeInTheDocument();
   });
 
-  it("opens a role in place with its map, summary, evidence and Apply link", async () => {
+  it("opens a role in a side panel with its map, summary, evidence and Apply link", async () => {
     await show();
     fireEvent.click(screen.getByRole("button", { name: /ML Scientist/ }));
-    expect(screen.getByText("Builds protein models.")).toBeInTheDocument();
-    expect(screen.getByText(/Listed as: Remote, Europe/)).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /Europe-wide/ })).toBeInTheDocument();
-    const apply = screen.getByRole("link", { name: /Apply on Cradle/ });
+    const panel = screen.getByRole("dialog", { name: "ML Scientist" });
+    expect(within(panel).getByText("Builds protein models.")).toBeInTheDocument();
+    expect(within(panel).getByText(/Listed as: Remote, Europe/)).toBeInTheDocument();
+    expect(within(panel).getByRole("img", { name: /Europe-wide/ })).toBeInTheDocument();
+    const apply = within(panel).getByRole("link", { name: /Apply on Cradle/ });
     expect(apply).toHaveAttribute("href", "https://example.org/2");
     expect(apply).toHaveAttribute("target", "_blank");
     expect(apply.getAttribute("rel")).toContain("noopener");
+  });
+
+  it("closes the panel with Esc and returns focus to the role", async () => {
+    await show();
+    const row = screen.getByRole("button", { name: /ML Scientist/ });
+    fireEvent.click(row);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("closes the panel when its role is filtered away", async () => {
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /ML Scientist/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Europe-wide/ }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("moves through roles with the keyboard like Linear", async () => {
+    await show();
+    fireEvent.keyDown(window, { key: "/" });
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "j" });                 // typing: no movement
+    expect(document.querySelector(".row.is-cursor")).toBeNull();
+    (document.activeElement as HTMLElement).blur();
+    const titles = screen.getAllByRole("button", { name: /./ }).filter((b) => b.classList.contains("row-title"))
+      .map((b) => b.textContent);
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "k" });
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(screen.getByRole("dialog", { name: titles[0]! })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "ArrowDown" });                             // the open panel follows
+    expect(screen.getByRole("dialog", { name: titles[1]! })).toBeInTheDocument();
+  });
+
+  it("leaves Enter alone on buttons and links", async () => {
+    await show();
+    const row = screen.getByRole("button", { name: /ML Scientist/ });
+    fireEvent.click(row);
+    fireEvent.keyDown(window, { key: "Escape" });
+    const pill = screen.getByRole("button", { name: /^Europe-wide/ });
+    pill.focus();
+    fireEvent.keyDown(pill, { key: "Enter" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("is a real dialog on a phone: modal, focus kept inside, the page behind inert", async () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes("max-width: 720px"), media: q,
+      addEventListener() {}, removeEventListener() {} })) as never;
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /ML Scientist/ }));
+    const panel = screen.getByRole("dialog", { name: "ML Scientist" });
+    expect(panel).toHaveAttribute("aria-modal", "true");
+    expect(document.querySelector("main")).toHaveAttribute("inert");
+    const apply = within(panel).getByRole("link", { name: /Apply on Cradle/ });
+    apply.focus();
+    fireEvent.keyDown(apply, { key: "Tab" });
+    expect(document.activeElement).toBe(within(panel).getByRole("button", { name: "Close" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.querySelector("main")).not.toHaveAttribute("inert");
+    delete (window as { matchMedia?: unknown }).matchMedia;
   });
 
   it("falls back to the posting excerpt when there is no summary", async () => {

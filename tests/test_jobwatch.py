@@ -2480,3 +2480,49 @@ def test_a_failed_export_does_not_stop_the_run(tmp_path: Path, monkeypatch):
                            today=date(2026, 10, 19), json_out=tmp_path / "jobs.json")
     assert n_new == 2 and state.exists() and not (tmp_path / "jobs.json").exists()
     assert "jobs.json was not written (unexpected reading shape)" in report
+
+
+LATCH = ("Location: remote or onsite at our Mission Bay office in San Francisco. Onsite is preferred. We have a "
+         "global team, and remote teammates regularly visit the office. Benefits & Employment. In the US: full-time "
+         "W-2. Health, dental, vision. Outside the US: contractor. Paid on performance. US benefits don't apply. ") * 2
+
+
+def test_a_role_open_outside_the_us_as_a_contractor_is_worldwide():
+    # LatchBio: "San Francisco (preferred)" is the only location, but the posting hires outside the US.
+    job = jw.classify(jw.Job("latch", "ashby", "1", "AI Biologist - Aging & Longevity", ["San Francisco (preferred)"],
+                             True, "https://jobs.ashbyhq.com/latch/1", text=LATCH))
+    assert job.verdict == "europe-remote"                          # the owner can take it from Czechia
+    r = jw.export_role(job, "2026-12-02", False, False)
+    assert r["groups"] == ["worldwide", "us"]                      # open anywhere, the US included
+    assert "Outside the US: contractor" in r["evidence"]
+    us = jw.classify(jw.Job("acme", "ashby", "2", "Scientist", ["San Francisco"], True, "https://x.org/2",
+                            text="Remote within the US. Outside the US we do not hire. " * 3))
+    assert jw.public_place(us)[0] == ["us"]                         # no hiring outside the US: stays US
+
+
+def test_outside_the_us_wording_that_closes_a_role_does_not_open_it():
+    # Review finding: these sentences matched and pushed US roles into the top group.
+    for text in ["Outside the United States, contractors are not eligible for this position.",
+                 "We are unable to hire outside the U.S. Contractors and agencies, please do not contact us.",
+                 "Benefits for employees outside the US (contractors are not eligible).",
+                 "While we would love to hire anywhere in the world, this role is open in the US and UK only.",
+                 "Our framework lets scientists anywhere in the world share results.",
+                 "Our network connects remote labs anywhere in the world."]:
+        job = jw.classify(jw.Job("a", "ashby", "1", "Scientist", ["San Francisco"], True, "https://x.org/1",
+                                 text=text + " We build models. " * 5))
+        assert job.verdict == "us-remote", text
+        assert jw.public_place(job)[0] == ["us"], text
+    for text in ["Outside the US: contractor.", "Outside the US, you'll join as a contractor.",
+                 "We hire globally.", "You can work from anywhere in the world."]:
+        job = jw.classify(jw.Job("a", "ashby", "1", "Scientist", ["San Francisco"], True, "https://x.org/1",
+                                 text=text + " We build models. " * 5))
+        assert jw.public_place(job)[0] == ["worldwide", "us"], text
+
+
+def test_us_only_wording_beats_outside_the_us_wording():
+    job = jw.classify(jw.Job("a", "ashby", "1", "Scientist", ["Remote - Europe"], True, "https://x.org/1",
+                             text="Outside the US: contractor. You must be authorized to work in the United States. " * 3))
+    assert "worldwide" not in jw.public_place(job)[0]
+    office = jw.classify(jw.Job("a", "ashby", "2", "Scientist", ["Boston"], False, "https://x.org/2",
+                                text="Outside the US: contractor. " * 3))
+    assert not any("opens it beyond" in r for r in office.reasons)        # not remote: no such reason

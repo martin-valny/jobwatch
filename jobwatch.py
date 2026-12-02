@@ -627,6 +627,30 @@ def _probe(name: str, attempts: list, fetch) -> dict | None:
 REMOTE_LOC = re.compile(r"remote|anywhere|distributed|work from home|\bwfh\b")
 REMOTE_TXT = re.compile(r"fully remote|100% remote|remote[- ]first|work remotely|remote (position|role|opportunity)")
 HYBRID = re.compile(r"hybrid|on-?site|in[- ]office|office[- ]based")
+# Wording that opens a role beyond its listed office: hiring outside the US as a contractor, or anywhere in the
+# world. It widens a role, so only plain statements count (see world_hit): "Outside the US: contractor".
+WORLD_TXT = re.compile(
+    r"outside (of )?the (US|U\.S\.|United States)(\s*[:,–-]\s*|\s+as\s+)"
+    r"(you('ll| will) (join|work|be engaged) as\s+)?(an?\s+)?(independent\s+)?contractors?\b|"
+    r"\b(work|working|hire|hiring|recruit|recruiting)\b[^.]{0,25}\banywhere in the world\b|"
+    r"\bremote(ly)?,?\s+(from\s+)?anywhere in the world\b|"
+    r"\bwe hire (globally|worldwide|internationally)\b|"
+    r"\b(open to|hiring) candidates (globally|worldwide|from any country)\b", re.I)
+# A sentence with one of these is not opening the role ("contractors are not eligible", "we would love to hire
+# anywhere in the world, but ... only").
+_WORLD_NOT = re.compile(r"\b(not|unable|cannot|can't|ineligible|would love|unfortunately|only)\b", re.I)
+
+
+def world_hit(text: str) -> str | None:
+    """The first WORLD_TXT statement in `text` whose sentence does not take it back; None when there is none."""
+    for m in WORLD_TXT.finditer(text):
+        start = max(text.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+        ends = [j for c in ".!?\n" if (j := text.find(c, m.end())) >= 0]
+        if not _WORLD_NOT.search(text[start:min(ends) if ends else len(text)]):
+            return m.group(0)
+    return None
+
+
 # Wording that says the work may be done across Europe.
 EUROPE_TXT = re.compile(
     r"remote(ly)? (from|in|within|across) (anywhere in )?(europe|the eu|emea)|"
@@ -819,7 +843,8 @@ def entry_regions(entry: str) -> set[str]:
     return out
 
 
-def _scope(job: Job, eu_txt: str | None, us_txt: str | None) -> tuple[str, set[str], str]:
+def _scope(job: Job, eu_txt: str | None, us_txt: str | None,
+           world_txt: str | None = None) -> tuple[str, set[str], str]:
     """Where the remote work may be done, from the location entries and the description's wording. Returns the
     scope, the regions it rests on, and a note when the description and the location pull apart."""
     # Form choices count when they speak about remote work or a wide region; office choices say nothing here.
@@ -846,6 +871,8 @@ def _scope(job: Job, eu_txt: str | None, us_txt: str | None) -> tuple[str, set[s
             verify = "the description mentions Europe but the location is elsewhere; check the posting"
         else:
             regions.add("wide")
+    if world_txt and not us_txt:
+        regions.add("wide")                  # hires outside the US too: the listed office does not limit it
     countries = regions - {"wide", "home", "us", "elsewhere"}
     if us_txt and regions & {"wide", "home"}:  # often boilerplate for US applicants: never hide such a role
         scope, verify = "europe-wide", "US-only wording in the description; check the posting"
@@ -888,6 +915,8 @@ def classify(job: Job) -> Job:
     remote_weak_only = not remote and job.remote_weak and not office
 
     eu_txt, us_txt = _hit(EUROPE_TXT, text), _hit(US_ONLY_TXT, job.text)
+    world_txt = world_hit(job.text) if remote and not us_txt else None
+    if world_txt: r.append(f"description opens it beyond its office: '{world_txt}'")
     if eu_txt: r.append(f"description mentions '{eu_txt}'")
     elif (hint := _hit(EUROPE_HINT, text)): r.append(f"description hints at Europe ('{hint}', not counted)")
     if us_txt: r.append(f"description has US-only wording '{us_txt}'")
@@ -897,7 +926,7 @@ def classify(job: Job) -> Job:
         r.append("only Ashby's remote flag says remote, and the location is an office")
         job.verdict = "flag-only"
     elif remote:
-        job.scope, regions, job.verify = _scope(job, eu_txt, us_txt)
+        job.scope, regions, job.verify = _scope(job, eu_txt, us_txt, world_txt)
         job.regions = sorted(regions)
         r.append(f"scope: {job.scope}" + (f" ({', '.join(sorted(regions))})" if regions else ""))
         job.verdict = SCOPE_VERDICT[job.scope]
@@ -1362,6 +1391,8 @@ def _rule_groups(copy: Job, places: list[str]) -> list[str]:
         return _groups_of(copy.scope, regions, False)
     kinds = {k for p in places if (k := _wide_kind(p))}
     text_eu = any(r.startswith("description mentions") for r in copy.reasons)
+    if any(r.startswith("description opens it beyond") for r in copy.reasons):
+        return _groups_of("europe-wide", regions, True)   # open anywhere; a listed US office keeps it under US too
     if "world" in kinds:
         return _groups_of("europe-wide", regions, True)
     if "europe" in kinds or text_eu or not kinds:
@@ -1433,7 +1464,9 @@ def _evidence(job: Job) -> str:
         parts.append("Listed as: " + "; ".join(job.locations))
     if job.form:
         parts.append("application form: " + "; ".join(job.form))
-    said = [q for rx in (US_ONLY_TXT, EUROPE_TXT) if (h := _hit(rx, job.text if rx is US_ONLY_TXT else job.text.lower()))
+    said = [q for h in (world_hit(job.text) if any("opens it beyond" in r for r in job.reasons) else None,
+                        _hit(US_ONLY_TXT, job.text), _hit(EUROPE_TXT, job.text.lower()))
+            if h
             and (q := _sentence_with(job.text, h))]
     if said:
         parts.append("the posting says: " + " … ".join(f"“{q}”" for q in _dedupe(said)))

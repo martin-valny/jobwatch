@@ -1,30 +1,44 @@
-import { useState } from "react";
-import { RoleRow } from "./RoleRow";
 import type { Role } from "../types";
+import { shortDate, whereWords } from "../format";
 
 interface Props {
   roles: Role[];
   isFresh: (r: Role) => boolean;
+  selected: string | null;
+  cursor: string | null;
+  onOpen: (r: Role) => void;
 }
 
-export function RoleList({ roles, isFresh }: Props) {
-  const [open, setOpen] = useState<string | null>(null);
+export const rowId = (key: string) => `row-${key.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+
+/** One line per role. The title is the button; the whole line answers the pointer. */
+export function RoleList({ roles, isFresh, selected, cursor, onOpen }: Props) {
   return (
-    <table className="roles">
-      <thead>
-        <tr><th scope="col">Role</th><th scope="col">Company</th><th scope="col">Where</th><th scope="col">Posted</th></tr>
-      </thead>
-      <tbody>
-        {roles.map((r) => (
-          <RoleRow key={r.key} role={r} fresh={isFresh(r)} open={open === r.key}
-            onToggle={() => setOpen(open === r.key ? null : r.key)} />
-        ))}
-      </tbody>
-    </table>
+    <ul className="rows">
+      {roles.map((r, i) => (
+        <li key={r.key} data-row className={[
+          "row", r.key === selected ? "is-open" : "", r.key === cursor ? "is-cursor" : ""].join(" ").trim()}
+          style={{ "--i": Math.min(i, 24) } as React.CSSProperties}>
+          <span className={`gdot g-${r.groups[0] ?? "unclear"}`} aria-hidden="true" />
+          <span className="row-main">
+            <button type="button" id={rowId(r.key)} className="row-title" aria-haspopup="dialog"
+              aria-expanded={r.key === selected} onClick={() => onOpen(r)}>
+              {r.title}
+            </button>
+            {isFresh(r) && <span className="tag tag-new">New</span>}
+            {r.student && <span className="tag">Student / intern</span>}
+            {r.broad && <span className="tag tag-quiet">Broader match</span>}
+          </span>
+          <span className="row-company">{r.company}</span>
+          <span className="row-where">{whereWords(r)}</span>
+          <span className="row-date">{shortDate(r.posted)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-/** Placeholder rows while jobs.json loads. */
+/** Placeholder lines while jobs.json loads. */
 export function SkeletonList() {
   return (
     <div className="skeleton" aria-busy="true" aria-label="Loading roles">

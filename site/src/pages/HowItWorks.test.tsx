@@ -10,7 +10,7 @@ describe("How it works", () => {
     render(<App />);
     expect(screen.getByRole("heading", { level: 1, name: "How jobwatch works" })).toBeInTheDocument();
     const table = screen.getByRole("table");
-    expect(within(table).getByRole("row", { name: /Rules alone.*8 of 12/ })).toBeInTheDocument();
+    expect(within(table).getByRole("row", { name: /Rules alone.*9 of 12/ })).toBeInTheDocument();
     expect(within(table).getByRole("row", { name: /Rules plus model, reading 1.*12 of 12/ })).toBeInTheDocument();
     expect(screen.getByText(/whether a role open to someone living in Czechia reaches the top group/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /eval\/README\.md/ }))
