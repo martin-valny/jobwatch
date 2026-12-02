@@ -17,13 +17,15 @@
     "world-atlas": "2.0.2"
   },
   "devDependencies": {
+    "@testing-library/dom": "10.4.0",
     "@testing-library/jest-dom": "6.6.3",
     "@testing-library/react": "16.1.0",
-    "@testing-library/dom": "10.4.0",
     "@types/d3-geo": "3.1.0",
+    "@types/geojson": "^7946.0.14",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
     "@types/topojson-client": "3.1.5",
+    "@types/topojson-specification": "^1.0.5",
     "@vitejs/plugin-react": "4.3.4",
     "jsdom": "25.0.1",
     "typescript": "5.6.3",
