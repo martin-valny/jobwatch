@@ -66,3 +66,44 @@ jobs:
           git add .jobwatch/ companies_yc.toml
           git diff --cached --quiet || git commit -m "jobwatch: update state"
           git push
+
+  # The website: built from site/ and the run's jobs.json, deployed to GitHub Pages. A separate job, so a failed
+  # build or deploy never affects the run, the issue or the state commit above.
+  site:
+    needs: watch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: jobwatch-report
+          path: run-output
+      - name: Test and build the site
+        working-directory: site
+        run: |
+          npm ci
+          npx vitest --run
+          npm run build
+      - name: Add the day's roles
+        run: cp run-output/jobs.json site/dist/jobs.json
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/dist
+      - id: deploy
+        uses: actions/deploy-pages@v4

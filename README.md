@@ -85,6 +85,29 @@ python jobwatch.py run --out report.md --digest digest.md --public-digest public
 - **[Data Scientist](https://…)** · Bluefish · Germany
 ```
 
+## Website
+
+`site/` is a small React + TypeScript app (Vite) that shows every role in `jobs.json`, US-only ones included,
+for anyone looking for remote work in the field. A map legend filters roles by where they can be done from
+(worldwide, Europe-wide, specific countries, US & Canada, elsewhere, unclear); a role opens in place with a
+summary, the words in the posting its placement rests on, and the link to apply. Placement there never depends
+on your `[home]`. Visitors' filters and their last visit stay in their own browser.
+
+The daily workflow builds the site after the run and deploys it to GitHub Pages with that day's `jobs.json`; a
+failed build or deploy does not affect the run. `.github/workflows/site.yml` redeploys when only `site/`
+changes, reusing the roles already published. One-time setup: repo **Settings → Pages → Source: GitHub
+Actions**.
+
+```bash
+cd site
+npm install
+npm run dev          # http://localhost:5173, with synthetic sample roles (public/jobs.sample.json)
+npx vitest --run     # the site's tests
+```
+
+To see real roles locally, copy a `jobs.json` written by `python jobwatch.py run --json jobs.json` into
+`site/public/`.
+
 ## Adding companies
 
 Edit `companies.toml`. The slug is in the careers URL:
