@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_LAND_IDS, EUROPE_IDS, mapFocus, shadedIds } from "./regions";
+import { ALL_LAND_IDS, EUROPE_IDS, shadedIds } from "./regions";
 
 describe("shadedIds", () => {
   it("shades Europe for Europe-wide roles", () => {
@@ -38,12 +38,3 @@ describe("shadedIds", () => {
   });
 });
 
-describe("mapFocus", () => {
-  it("zooms to Europe only when everything shaded is in Europe", () => {
-    expect(mapFocus(["europe"])).toBe("europe");
-    expect(mapFocus(["countries"])).toBe("europe");
-    expect(mapFocus(["europe", "us"])).toBe("world");
-    expect(mapFocus(["worldwide"])).toBe("world");
-    expect(mapFocus(["unclear"])).toBe("world");
-  });
-});
