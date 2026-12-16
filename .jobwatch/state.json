@@ -94,6 +94,8 @@
   "ashby:collective": "Collective",
   "ashby:comind": "CoMind",
   "ashby:constellation": "Constellation",
+  "ashby:constructor": "Constructor",
+  "ashby:cow-dao": "CoW DAO",
   "ashby:cuesta-partners": "Cuesta Partners",
   "ashby:datafold": "Datafold",
   "ashby:dave": "Dave",
@@ -550,6 +552,10 @@
    "first": "2026-12-02",
    "last": "2026-12-16"
   },
+  "ashby:apify:96d99efd-e259-448b-882b-b1015035b740": {
+   "first": "2026-12-16",
+   "last": "2026-12-16"
+  },
   "ashby:assured:3db85b9c-ffda-417a-8c17-7d5245d170ce": {
    "first": "2026-12-14",
    "last": "2026-12-16"
@@ -588,6 +594,14 @@
   },
   "ashby:clickhouse:962f45f3-d8d3-4073-add2-af763f7c3ffb": {
    "first": "2026-12-02",
+   "last": "2026-12-16"
+  },
+  "ashby:constructor:047c4189-1c39-4686-a24c-f506cb9896b7": {
+   "first": "2026-12-16",
+   "last": "2026-12-16"
+  },
+  "ashby:cow-dao:c4e8320d-9032-4777-84d5-95abc29f8ad8": {
+   "first": "2026-12-16",
    "last": "2026-12-16"
   },
   "ashby:datafold:5d341aa7-6bc2-4ba2-99d0-10eac34f0335": {
@@ -1268,15 +1282,15 @@
   },
   "greenhouse:block:5025529008": {
    "first": "2026-12-05",
-   "last": "2026-12-10"
+   "last": "2026-12-16"
   },
   "greenhouse:block:5477220008": {
    "first": "2026-12-05",
-   "last": "2026-12-10"
+   "last": "2026-12-16"
   },
   "greenhouse:block:5499406008": {
    "first": "2026-12-05",
-   "last": "2026-12-10"
+   "last": "2026-12-16"
   },
   "greenhouse:bluefishai:5286942008": {
    "first": "2026-12-02",
@@ -1312,15 +1326,15 @@
   },
   "greenhouse:canonical:6464146": {
    "first": "2026-12-06",
-   "last": "2026-12-10"
+   "last": "2026-12-16"
   },
   "greenhouse:careaccess:4444316009": {
    "first": "2026-12-06",
-   "last": "2026-12-10"
+   "last": "2026-12-16"
   },
   "greenhouse:civisanalytics:8407000": {
    "first": "2026-12-06",
-   "last": "2026-12-11"
+   "last": "2026-12-16"
   },
   "greenhouse:clearstreet:8223266": {
    "first": "2026-12-02",
@@ -1356,7 +1370,7 @@
   },
   "greenhouse:conga:5266158007": {
    "first": "2026-12-06",
-   "last": "2026-12-11"
+   "last": "2026-12-16"
   },
   "greenhouse:credible:8195867": {
    "first": "2026-12-02",
@@ -2084,7 +2098,7 @@
   },
   "greenhouse:yipitdata:8045383": {
    "first": "2026-12-10",
-   "last": "2026-12-10"
+   "last": "2026-12-16"
   },
   "greenhouse:zambold:4685029005": {
    "first": "2026-12-02",
@@ -2258,6 +2272,10 @@
    "first": "2026-12-16",
    "last": "2026-12-16"
   },
+  "personio:clark:2938318": {
+   "first": "2026-12-16",
+   "last": "2026-12-16"
+  },
   "personio:tngtech:83492": {
    "first": "2026-12-08",
    "last": "2026-12-16"
@@ -2300,7 +2318,7 @@
   },
   "recruitee:thecodest:2833611": {
    "first": "2026-12-02",
-   "last": "2026-12-14"
+   "last": "2026-12-16"
   }
  },
  "forms": {
@@ -2606,7 +2624,8 @@
   },
   "ashby:angi:e8e186ed-5d32-4783-9c6a-7d5ad706a531": {
    "choices": [],
-   "date": "2026-12-16"
+   "date": "2026-12-16",
+   "last": "2026-12-16"
   },
   "ashby:anyone-ai:dfd75852-6e4f-43ac-bbac-9e1e5395951d": {
    "choices": [],
@@ -2866,6 +2885,10 @@
    "date": "2026-11-30",
    "last": "2026-12-16"
   },
+  "ashby:hud:5e86e5e2-6b0a-41fd-b186-631b267a9cb6": {
+   "choices": [],
+   "date": "2026-12-16"
+  },
   "ashby:immersivelabs:0f0748dc-78b0-4499-9797-3676570d9d5a": {
    "choices": [],
    "date": "2026-11-30",
@@ -2951,7 +2974,8 @@
     "I am not located in a commutable distance to any of the above locations",
     "I am not located within a commutable distance to any of the above locations but I am open to relocating to one or more of the above locations"
    ],
-   "date": "2026-12-16"
+   "date": "2026-12-16",
+   "last": "2026-12-16"
   },
   "ashby:lumaai:1c37dc20-ce89-4b3b-977b-1bfd97bcc233": {
    "choices": [],
@@ -2980,7 +3004,8 @@
   },
   "ashby:method:8367376d-fec2-4007-90d7-bcd2fd12e411": {
    "choices": [],
-   "date": "2026-12-16"
+   "date": "2026-12-16",
+   "last": "2026-12-16"
   },
   "ashby:mistral.ai:bc659575-b7c2-406c-825b-fdd58c503594": {
    "choices": [],
@@ -3412,7 +3437,8 @@
   },
   "greenhouse:6sense:8304092": {
    "choices": [],
-   "date": "2026-12-16"
+   "date": "2026-12-16",
+   "last": "2026-12-16"
   },
   "greenhouse:9thwayinsignia:5468290008": {
    "choices": [],
@@ -3627,17 +3653,17 @@
   "greenhouse:block:5025529008": {
    "choices": [],
    "date": "2026-12-05",
-   "last": "2026-12-10"
+   "last": "2026-12-16"
   },
   "greenhouse:block:5477220008": {
    "choices": [],
    "date": "2026-12-05",
-   "last": "2026-12-10"
+   "last": "2026-12-16"
   },
   "greenhouse:block:5499406008": {
    "choices": [],
    "date": "2026-12-05",
-   "last": "2026-12-10"
+   "last": "2026-12-16"
   },
   "greenhouse:bluefishai:5286942008": {
    "choices": [],
@@ -3684,20 +3710,24 @@
    "date": "2026-12-01",
    "last": "2026-12-16"
   },
+  "greenhouse:cardata:4551578009": {
+   "choices": [],
+   "date": "2026-12-16"
+  },
   "greenhouse:careaccess:4444316009": {
    "choices": [],
    "date": "2026-12-06",
-   "last": "2026-12-10"
+   "last": "2026-12-16"
   },
   "greenhouse:chainguard:4410540006": {
    "choices": [],
    "date": "2026-12-01",
-   "last": "2026-12-10"
+   "last": "2026-12-16"
   },
   "greenhouse:civisanalytics:8407000": {
    "choices": [],
    "date": "2026-12-01",
-   "last": "2026-12-11"
+   "last": "2026-12-16"
   },
   "greenhouse:clearstreet:8223266": {
    "choices": [],
@@ -3712,7 +3742,7 @@
   "greenhouse:climatefirstbank:4510870009": {
    "choices": [],
    "date": "2026-12-01",
-   "last": "2026-12-11"
+   "last": "2026-12-16"
   },
   "greenhouse:cloverhealth:7848974": {
    "choices": [],
@@ -3763,15 +3793,19 @@
    "date": "2026-12-04",
    "last": "2026-12-16"
   },
+  "greenhouse:compasshealthcenter:4847685003": {
+   "choices": [],
+   "date": "2026-12-16"
+  },
   "greenhouse:concentric:4721532006": {
    "choices": [],
    "date": "2026-12-06",
-   "last": "2026-12-11"
+   "last": "2026-12-16"
   },
   "greenhouse:conga:5266158007": {
    "choices": [],
    "date": "2026-12-01",
-   "last": "2026-12-11"
+   "last": "2026-12-16"
   },
   "greenhouse:credible:8195867": {
    "choices": [],
@@ -4884,11 +4918,12 @@
   "greenhouse:wurljobs:4731130006": {
    "choices": [],
    "date": "2026-12-05",
-   "last": "2026-12-10"
+   "last": "2026-12-16"
   },
   "greenhouse:yipitdata:8045383": {
    "choices": [],
-   "date": "2026-12-10"
+   "date": "2026-12-10",
+   "last": "2026-12-16"
   },
   "greenhouse:zambold:4685029005": {
    "choices": [],
@@ -6059,14 +6094,6 @@
    "slug": "onoshealth",
    "via": "discovered boards"
   },
-  "ashby:openai": {
-   "ats": "ashby",
-   "company": "OpenAI",
-   "example": "Applied Scientist, Life Sciences - Computational Biology",
-   "first_seen": "2026-12-16",
-   "slug": "openai",
-   "via": "investor board khosla"
-  },
   "ashby:openart": {
    "ats": "ashby",
    "company": "openart",
@@ -6826,14 +6853,6 @@
    "first_seen": "2026-10-27",
    "slug": "anaplan",
    "via": "discovered boards"
-  },
-  "greenhouse:anthropic": {
-   "ats": "greenhouse",
-   "company": "Anthropic",
-   "example": "Senior Engineer, Bioinformatics",
-   "first_seen": "2026-12-16",
-   "slug": "anthropic",
-   "via": "investor board generalcatalyst"
   },
   "greenhouse:apartmentiq": {
    "ats": "greenhouse",
@@ -9358,7 +9377,7 @@
   },
   "ALT TEX": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "AOA Dx": {
    "ats": null,
@@ -9366,11 +9385,11 @@
   },
   "AbInitio Bio": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Abalone Bio": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Absci": {
    "ats": "ashby",
@@ -9402,35 +9421,35 @@
   },
   "Adialante": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Adravision": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Adventris Pharmaceuticals": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Akoya Biosciences": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Alga Biosciences": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Algen Biotechnologies": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Alixia": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Altay Therapeutics": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Altos Labs": {
    "ats": "greenhouse",
@@ -9756,7 +9775,7 @@
   },
   "Congenica": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Constructive Bio": {
    "ats": null,
@@ -9902,7 +9921,7 @@
   },
   "Elucidata": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Enjamb Labs": {
    "ats": null,
@@ -10531,7 +10550,7 @@
   },
   "Mission Bio": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Modulari-T": {
    "ats": null,
@@ -10592,7 +10611,7 @@
   },
   "Nautilus Biotechnology": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Nectome": {
    "ats": null,
@@ -10658,7 +10677,7 @@
   },
   "Nucleome Therapeutics": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Nuclera": {
    "ats": "workable",
@@ -10797,7 +10816,7 @@
   },
   "Oxford Nanopore Technologies": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Paceline Bio": {
    "ats": "lever",
@@ -11093,7 +11112,7 @@
   },
   "Scienta Lab": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Scoop": {
    "ats": "workable",
@@ -11440,7 +11459,7 @@
   },
   "Vizgen": {
    "ats": null,
-   "checked": "2026-12-09"
+   "checked": "2026-12-16"
   },
   "Volta Labs, Inc.": {
    "ats": "lever",
@@ -11469,15 +11488,15 @@
   },
   "WonderTx": {
    "ats": null,
-   "checked": "2026-12-08"
+   "checked": "2026-12-16"
   },
   "X-Zell": {
    "ats": null,
-   "checked": "2026-12-08"
+   "checked": "2026-12-16"
   },
   "XGenomes": {
    "ats": null,
-   "checked": "2026-12-08"
+   "checked": "2026-12-16"
   },
   "Xaira Therapeutics": {
    "ats": "greenhouse",
@@ -11495,11 +11514,11 @@
   },
   "Yemaachi Biotechnology": {
    "ats": null,
-   "checked": "2026-12-08"
+   "checked": "2026-12-16"
   },
   "YourChoice Therapeutics": {
    "ats": null,
-   "checked": "2026-12-08"
+   "checked": "2026-12-16"
   },
   "ZBiotics": {
    "ats": "greenhouse",
@@ -11555,7 +11574,7 @@
   },
   "\u00c5ngstr\u00f6m AI": {
    "ats": null,
-   "checked": "2026-12-08"
+   "checked": "2026-12-16"
   }
  },
  "seen": {
@@ -11637,6 +11656,7 @@
   "ashby:anyone-ai:a7b215b1-fbed-4c3d-af32-897c0d700a3e": "2026-10-27",
   "ashby:anyone-ai:dfd75852-6e4f-43ac-bbac-9e1e5395951d": "2026-11-02",
   "ashby:anyone-ai:eba1ffe5-9e97-45ee-92e3-46babd584645": "2026-10-27",
+  "ashby:apify:96d99efd-e259-448b-882b-b1015035b740": "2026-12-16",
   "ashby:assured:3db85b9c-ffda-417a-8c17-7d5245d170ce": "2026-12-14",
   "ashby:astera:1dd75b2d-8562-4411-9d22-ac35415debcf": "2026-11-03",
   "ashby:astera:387a65a4-5b77-49df-b6ca-58c07d01f925": "2026-10-27",
@@ -11666,6 +11686,7 @@
   "ashby:collective:416cbdb8-4acb-4f79-8b5c-27a4509c0ac6": "2026-11-02",
   "ashby:constructor:047c4189-1c39-4686-a24c-f506cb9896b7": "2026-11-05",
   "ashby:counsel:5c1c6f18-339a-4d5d-804b-57cb1b3444de": "2026-11-02",
+  "ashby:cow-dao:c4e8320d-9032-4777-84d5-95abc29f8ad8": "2026-12-16",
   "ashby:datafold:5d341aa7-6bc2-4ba2-99d0-10eac34f0335": "2026-12-03",
   "ashby:dave:c85a73ba-ed1c-4def-9aed-161ba7779c6b": "2026-12-09",
   "ashby:dave:dad18eae-0da9-4767-9656-e94de7f30a9c": "2026-12-09",
@@ -12076,6 +12097,7 @@
   "greenhouse:wavemm1:5779974004": "2026-11-02",
   "greenhouse:wavemm1:6222404004": "2026-11-02",
   "greenhouse:wikimedia:8210560": "2026-12-02",
+  "greenhouse:yipitdata:8045383": "2026-12-16",
   "greenhouse:zambold:4685029005": "2026-12-02",
   "greenhouse:zetaglobal:6281755004": "2026-12-11",
   "greenhouse:zetaglobal:6290551004": "2026-12-11",
@@ -12118,6 +12140,7 @@
   "personio:apheris:2739261": "2026-11-26",
   "personio:apheris:2823682": "2026-11-26",
   "personio:apheris:2937161": "2026-12-16",
+  "personio:clark:2938318": "2026-12-16",
   "personio:giant-swarm:2848213": "2026-11-03",
   "personio:stenon-gmbh:2866917": "2026-11-02",
   "personio:tngtech:83492": "2026-11-26",
@@ -12229,6 +12252,7 @@
   "url:https://careers.airbnb.com/positions/8350696": "2026-12-02",
   "url:https://careers.airbnb.com/positions/8407159": "2026-12-05",
   "url:https://careers.gofasti.com/job-application/6227581004": "2026-10-27",
+  "url:https://clark.jobs.personio.de/job/2938318": "2026-12-16",
   "url:https://deephealth.recruitee.com/o/clinical-research-scientist": "2026-12-02",
   "url:https://deephealth.recruitee.com/o/senior-research-scientist": "2026-11-07",
   "url:https://edri.jobs.personio.com/job/2848914": "2026-10-27",
@@ -12476,6 +12500,7 @@
   "url:https://job-boards.greenhouse.io/wpp/jobs/8764213002": "2026-10-27",
   "url:https://job-boards.greenhouse.io/wrike/jobs/4713775005": "2026-10-27",
   "url:https://job-boards.greenhouse.io/wrike/jobs/4713777005": "2026-10-27",
+  "url:https://job-boards.greenhouse.io/yipitdata/jobs/8045383": "2026-12-16",
   "url:https://job-boards.greenhouse.io/zambold/jobs/4685029005": "2026-12-02",
   "url:https://job-boards.greenhouse.io/zetaglobal/jobs/6281755004": "2026-12-11",
   "url:https://job-boards.greenhouse.io/zetaglobal/jobs/6290551004": "2026-12-11",
@@ -12585,6 +12610,7 @@
   "url:https://jobs.ashbyhq.com/anyone-ai/a7b215b1-fbed-4c3d-af32-897c0d700a3e": "2026-10-27",
   "url:https://jobs.ashbyhq.com/anyone-ai/dfd75852-6e4f-43ac-bbac-9e1e5395951d": "2026-11-02",
   "url:https://jobs.ashbyhq.com/anyone-ai/eba1ffe5-9e97-45ee-92e3-46babd584645": "2026-10-27",
+  "url:https://jobs.ashbyhq.com/apify/96d99efd-e259-448b-882b-b1015035b740": "2026-12-16",
   "url:https://jobs.ashbyhq.com/arq/9b53bbd7-98dc-477a-b215-09e8f635b00d": "2026-10-27",
   "url:https://jobs.ashbyhq.com/arq/bbaf8b97-e7a0-4a1d-810d-abab04f45250": "2026-10-27",
   "url:https://jobs.ashbyhq.com/assured/3db85b9c-ffda-417a-8c17-7d5245d170ce": "2026-12-14",
@@ -12626,6 +12652,7 @@
   "url:https://jobs.ashbyhq.com/collective/416cbdb8-4acb-4f79-8b5c-27a4509c0ac6": "2026-11-02",
   "url:https://jobs.ashbyhq.com/constructor/047c4189-1c39-4686-a24c-f506cb9896b7": "2026-11-05",
   "url:https://jobs.ashbyhq.com/counsel/5c1c6f18-339a-4d5d-804b-57cb1b3444de": "2026-11-02",
+  "url:https://jobs.ashbyhq.com/cow-dao/c4e8320d-9032-4777-84d5-95abc29f8ad8": "2026-12-16",
   "url:https://jobs.ashbyhq.com/cuesta-partners/0c715680-1684-42b1-b4e9-29528015ae3a": "2026-10-27",
   "url:https://jobs.ashbyhq.com/dandelionhealth/1c0f71a9-6519-4d0f-bb79-5c55022335e4": "2026-10-27",
   "url:https://jobs.ashbyhq.com/dandelionhealth/90056e96-44ad-4deb-a3a7-56e3f691eb10": "2026-10-27",
